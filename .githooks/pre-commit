@@ -1,0 +1,3 @@
+#!/bin/sh
+# コミット前に、ステージした変更に秘密情報（APIキー等）がないか gitleaks で検査する
+gitleaks git --pre-commit --staged --redact --no-banner
