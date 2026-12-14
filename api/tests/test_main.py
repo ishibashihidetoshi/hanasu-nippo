@@ -1,4 +1,4 @@
-"""AI の部分はモック（偽物）に差し替えて、API の動きだけを確かめる。データはすべて架空。"""
+"""AI の部分はモック（偽物）に差し替えて、API と再試行の動きだけを確かめる。"""
 
 from datetime import date
 from types import SimpleNamespace
@@ -25,9 +25,8 @@ def test_structure_returns_report(monkeypatch):
     monkeypatch.setattr(llm, "structure_report", lambda text, today: BODY)
     res = client.post("/reports/structure", json={"text": "今日は3件で2万4千円", "date": "2026-12-14"})
     assert res.status_code == 200
-    data = res.json()
-    assert data["date"] == "2026-12-14"
-    assert data["sales"] == {"amount_yen": 24000, "count": 3}
+    assert res.json()["date"] == "2026-12-14"
+    assert res.json()["sales"] == {"amount_yen": 24000, "count": 3}
 
 
 def test_empty_text_is_rejected():

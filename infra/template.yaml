@@ -1,0 +1,86 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Transform: AWS::Serverless-2016-10-31
+Description: 話すだけ日報 API（Lambda + API Gateway + S3 + DynamoDB）
+
+Parameters:
+  FirebaseProjectId:
+    Type: String
+    Description: IDトークンの宛先として確認する Firebase プロジェクトID
+  ClaudeApiKeyParam:
+    Type: String
+    Default: /hanasu-nippo/claude-api-key
+    Description: Claude の APIキーを置いた SSM パラメータ（SecureString）の名前
+
+Resources:
+  AudioBucket:
+    Type: AWS::S3::Bucket
+    Properties:
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      LifecycleConfiguration:
+        Rules:
+          - Id: DeleteVoiceAfter7Days  # お客さんの声は必要以上に持たない
+            Status: Enabled
+            ExpirationInDays: 7
+
+  ReportsTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      BillingMode: PAY_PER_REQUEST  # 使った分だけ。少人数なら無料枠に収まる
+      AttributeDefinitions:
+        - { AttributeName: user_id, AttributeType: S }
+        - { AttributeName: report_id, AttributeType: S }
+      KeySchema:
+        - { AttributeName: user_id, KeyType: HASH }
+        - { AttributeName: report_id, KeyType: RANGE }
+      PointInTimeRecoverySpecification:
+        PointInTimeRecoveryEnabled: true
+
+  ApiFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: ../api/
+      Handler: app.main.handler
+      Runtime: python3.12
+      Architectures: [arm64]
+      MemorySize: 512
+      Timeout: 30
+      Environment:
+        Variables:
+          AUDIO_BUCKET: !Ref AudioBucket
+          REPORTS_TABLE: !Ref ReportsTable
+          FIREBASE_PROJECT_ID: !Ref FirebaseProjectId
+          CLAUDE_API_KEY_PARAM: !Ref ClaudeApiKeyParam
+      Policies:
+        - S3CrudPolicy: { BucketName: !Ref AudioBucket }  # Transcribe は呼び出し元の権限で読み書きする
+        - DynamoDBCrudPolicy: { TableName: !Ref ReportsTable }
+        - Statement:
+            - Effect: Allow  # SecureString は AWS 管理キー（aws/ssm）なので kms の許可は不要
+              Action: ssm:GetParameter
+              Resource: !Sub arn:aws:ssm:${AWS::Region}:${AWS::AccountId}:parameter${ClaudeApiKeyParam}
+            - Effect: Allow
+              Action: [transcribe:StartTranscriptionJob, transcribe:GetTranscriptionJob]
+              Resource: "*"
+      Events:
+        Api:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref HttpApi
+
+  HttpApi:
+    Type: AWS::Serverless::HttpApi
+    Properties:
+      DefaultRouteSettings:
+        ThrottlingBurstLimit: 20  # 想定外の大量アクセスで請求が膨らまないように
+        ThrottlingRateLimit: 10
+
+Outputs:
+  ApiUrl:
+    Value: !Sub https://${HttpApi}.execute-api.${AWS::Region}.amazonaws.com
+  AudioBucketName:
+    Value: !Ref AudioBucket
+  ReportsTableName:
+    Value: !Ref ReportsTable

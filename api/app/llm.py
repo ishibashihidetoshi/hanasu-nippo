@@ -1,8 +1,11 @@
 """話した文章を Claude API で日報（ReportBody）に整理する。"""
 
+import os
 from datetime import date
+from functools import cache
 
 import anthropic
+import boto3
 from pydantic import ValidationError
 
 from app.schemas import ReportBody
@@ -18,8 +21,18 @@ SYSTEM = """あなたは一人で働く事業者の日報係です。
 - 箇条書きは短く、話した人の言葉をなるべく残す。"""
 
 
+@cache
+def _default_client() -> anthropic.Anthropic:
+    """Lambda では SSM（SecureString）からキーを読む。ローカルでは環境変数 ANTHROPIC_API_KEY を使う。"""
+    param = os.environ.get("CLAUDE_API_KEY_PARAM")
+    if param and not os.environ.get("ANTHROPIC_API_KEY"):
+        key = boto3.client("ssm").get_parameter(Name=param, WithDecryption=True)["Parameter"]["Value"]
+        return anthropic.Anthropic(api_key=key, timeout=25, max_retries=0)  # ponytail: API Gateway の30秒に収めるため再試行なし。長くなるなら非同期化
+    return anthropic.Anthropic()
+
+
 def structure_report(text: str, today: date, client: anthropic.Anthropic | None = None) -> ReportBody:
-    client = client or anthropic.Anthropic()
+    client = client or _default_client()
     last_error: Exception | None = None
     for _ in range(MAX_ATTEMPTS):
         try:
