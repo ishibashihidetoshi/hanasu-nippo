@@ -85,10 +85,15 @@ def test_full_flow_calls_claude_only_once_then_list_and_edit(monkeypatch):
     assert second == first
     assert len(calls) == 1  # 2回目は DynamoDB の保存結果を返す
 
-    edited = BODY.model_dump() | {"insights": ["手で直した気づき"]}
+    assert first["report"]["memo"] == ""  # メモは AI が書かない
+    assert first["report"]["corrections"] == [{"heard": "手術", "corrected": "施術"}]
+
+    edited = BODY.model_dump() | {"title": "直したタイトル", "memo": "自分だけのメモ"}
     assert client.put(f"/reports/{JOB}", json=edited).status_code == 200
     listed = client.get("/reports").json()
-    assert [r["report"]["insights"] for r in listed] == [["手で直した気づき"]]
+    assert [(r["report"]["title"], r["report"]["memo"]) for r in listed] == [("直したタイトル", "自分だけのメモ")]
+    assert listed[0]["transcript"] == "今日は3件でした"
+    assert listed[0]["report"]["date"] == first["report"]["date"]
 
 
 def test_other_user_cannot_see_report(monkeypatch):
@@ -103,3 +108,47 @@ def test_silent_audio_is_422(monkeypatch):
     _start(monkeypatch)
     monkeypatch.setattr(transcribe, "get_text", lambda bucket, job: ("COMPLETED", " "))
     assert client.get(f"/transcriptions/{JOB}").status_code == 422
+
+
+class FakeS3ForDelete:
+    def __init__(self):
+        self.deleted = []
+
+    def get_paginator(self, name):
+        class P:
+            def paginate(self, Bucket, Prefix):
+                assert Prefix == "audio/user-a/"
+                return [{"Contents": [{"Key": KEY_A}]}]
+
+        return P()
+
+    def delete_objects(self, Bucket, Delete):
+        self.deleted += [o["Key"] for o in Delete["Objects"]]
+
+
+class FakeTranscribeForDelete:
+    class exceptions:
+        NotFoundException = KeyError
+
+    def __init__(self):
+        self.deleted = []
+
+    def delete_transcription_job(self, TranscriptionJobName):
+        self.deleted.append(TranscriptionJobName)
+
+
+def test_delete_user_files_removes_audio_transcripts_and_jobs():
+    s3, tr = FakeS3ForDelete(), FakeTranscribeForDelete()
+    transcribe.delete_user_files("b", "user-a", [JOB], client=tr, s3=s3)
+    assert s3.deleted == [KEY_A, f"transcripts/{JOB}.json"]
+    assert tr.deleted == [JOB]
+
+
+def test_delete_me_removes_only_my_reports(monkeypatch, fake_env):
+    _start(monkeypatch)
+    fake_env[("user-b", "hanasu-other")] = {"user_id": "user-b", "report_id": "hanasu-other"}
+    seen = {}
+    monkeypatch.setattr(transcribe, "delete_user_files", lambda bucket, uid, ids: seen.update(uid=uid, ids=ids))
+    assert client.delete("/me").status_code == 204
+    assert seen == {"uid": "user-a", "ids": [JOB]}
+    assert list(fake_env) == [("user-b", "hanasu-other")]

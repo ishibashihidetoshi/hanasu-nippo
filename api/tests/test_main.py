@@ -14,10 +14,12 @@ from app.schemas import ReportBody, Sales
 client = TestClient(app)
 
 BODY = ReportBody(
+    title="施術3件と備品の発注",
     done=["山田様（架空）の施術", "備品の発注"],
     sales=Sales(amount_yen=24000, count=3),
     next_plans=[{"when": "2026-12-15 10:00", "content": "新規の予約"}],
     insights=["午後の予約が少ない"],
+    corrections=[{"heard": "手術", "corrected": "施術"}],
 )
 
 

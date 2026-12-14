@@ -10,7 +10,7 @@ from pydantic import BaseModel, Field
 
 from app import llm, store, transcribe
 from app.auth import current_uid
-from app.schemas import Report, ReportBody, StructureRequest
+from app.schemas import Report, ReportEdit, StructureRequest
 
 _on_lambda = "AWS_LAMBDA_FUNCTION_NAME" in os.environ
 # 本番（Lambda）では API の説明ページを公開しない
@@ -106,24 +106,32 @@ class SavedReport(BaseModel):
     report_id: str
     created_at: str
     report: Report
+    transcript: str | None = None
 
 
 @app.get("/reports", response_model=list[SavedReport])
 def list_reports(uid: str = Depends(current_uid)) -> list[SavedReport]:
     items = [i for i in store.list_for(uid) if "report" in i]
     items.sort(key=lambda i: i["created_at"], reverse=True)
-    return [SavedReport(report_id=i["report_id"], created_at=i["created_at"], report=i["report"]) for i in items]
+    return [SavedReport(report_id=i["report_id"], created_at=i["created_at"], report=i["report"], transcript=i.get("transcript")) for i in items]
 
 
 @app.put("/reports/{report_id}", response_model=SavedReport)
-def update_report(body: ReportBody, report_id: str = Path(pattern=REPORT_ID), uid: str = Depends(current_uid)) -> SavedReport:
+def update_report(body: ReportEdit, report_id: str = Path(pattern=REPORT_ID), uid: str = Depends(current_uid)) -> SavedReport:
     """手で直した日報を保存する。日付は最初に作ったときのまま。"""
     item = _owned(uid, report_id)
     if "report" not in item:
         raise HTTPException(status_code=409, detail="まだ日報ができていません")
     report = Report(date=item["report"]["date"], **body.model_dump())
     store.put({**item, "report": report.model_dump(mode="json")})
-    return SavedReport(report_id=report_id, created_at=item["created_at"], report=report)
+    return SavedReport(report_id=report_id, created_at=item["created_at"], report=report, transcript=item.get("transcript"))
+
+
+@app.delete("/me", status_code=204)
+def delete_my_data(uid: str = Depends(current_uid)) -> None:
+    """本人の日報・音声・文字起こしをすべて消す（ログインアカウント自体はアプリ側で消す）。"""
+    ids = store.delete_all(uid)
+    transcribe.delete_user_files(_bucket(), uid, ids)
 
 
 handler = Mangum(app)  # Lambda から呼ばれる入口

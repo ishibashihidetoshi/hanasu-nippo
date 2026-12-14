@@ -14,6 +14,14 @@ def fake_env(monkeypatch):
     monkeypatch.setattr(store, "put", lambda item: db.__setitem__((item["user_id"], item["report_id"]), item))
     monkeypatch.setattr(store, "get", lambda u, r: db.get((u, r)))
     monkeypatch.setattr(store, "list_for", lambda u: [v for (uu, _), v in db.items() if uu == u])
+
+    def delete_all(u):
+        ids = [r for (uu, r) in list(db) if uu == u]
+        for r in ids:
+            del db[(u, r)]
+        return ids
+
+    monkeypatch.setattr(store, "delete_all", delete_all)
     app.dependency_overrides[current_uid] = lambda: "user-a"
     yield db
     app.dependency_overrides.clear()
