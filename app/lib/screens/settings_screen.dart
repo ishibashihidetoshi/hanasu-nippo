@@ -86,8 +86,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   Future<void> _toggleNotify() => _run(() async {
         final api = ref.read(apiProvider);
         final on = ref.read(settingsProvider).notifyDone != true;
-        if (on && !await PushNotice.enable(api)) {
-          return _say('通知が許可されていません。設定アプリの「話すだけ日報」から通知をオンにしてください');
+        if (on) {
+          final r = await PushNotice.enable(api);
+          if (r != PushResult.ok) return _say(r.message);
         }
         if (!on) await PushNotice.disable(api);
         await ref.read(settingsProvider.notifier).setNotifyDone(on);

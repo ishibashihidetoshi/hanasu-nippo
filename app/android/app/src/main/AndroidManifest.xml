@@ -34,6 +34,10 @@
             android:name="flutterEmbedding"
             android:value="2" />
         <!-- 毎日のお知らせ（flutter_local_notifications）。再起動後も予約を残す -->
+        <!-- 通知の宛先に Firebase Installation ID（FID）を使う -->
+        <meta-data
+            android:name="firebase_messaging_installation_id_enabled"
+            android:value="true" />
     </application>
     <!-- Required to query activities that can process text, see:
          https://developer.android.com/training/package-visibility and

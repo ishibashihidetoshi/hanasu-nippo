@@ -72,8 +72,8 @@ class _ProcessingScreenState extends ConsumerState<ProcessingScreen> {
   /// 初めて日報を作るときだけ「できたら通知してよいか」を聞く
   Future<void> _askNotifyOnce() async {
     if (ref.read(settingsProvider).notifyDone != null) return;
-    final ok = await PushNotice.enable(ref.read(apiProvider)).catchError((_) => false);
-    await ref.read(settingsProvider.notifier).setNotifyDone(ok);
+    final r = await PushNotice.enable(ref.read(apiProvider));
+    await ref.read(settingsProvider.notifier).setNotifyDone(r == PushResult.ok);
   }
 
   var _polling = false;
