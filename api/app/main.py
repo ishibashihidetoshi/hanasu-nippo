@@ -4,6 +4,7 @@ from datetime import datetime
 from zoneinfo import ZoneInfo
 
 import boto3
+from botocore.config import Config
 from fastapi import Depends, FastAPI, HTTPException, Path
 from mangum import Mangum
 from pydantic import BaseModel, Field
@@ -50,7 +51,9 @@ class Upload(BaseModel):
 def create_upload(uid: str = Depends(current_uid)) -> Upload:
     """アプリが S3 に直接 PUT するための署名付きURL。置ける場所は本人のフォルダの1ファイルだけ。"""
     key = f"audio/{uid}/{uuid.uuid4()}.m4a"
-    url = boto3.client("s3").generate_presigned_url(
+    # 地域つきの宛先＋SigV4 で署名する。無いと s3.amazonaws.com 宛てになり、新しいバケットでは 307 で弾かれる
+    s3 = boto3.client("s3", config=Config(signature_version="s3v4", s3={"addressing_style": "virtual"}))
+    url = s3.generate_presigned_url(
         "put_object",
         Params={"Bucket": _bucket(), "Key": key, "ContentType": "audio/mp4"},
         ExpiresIn=UPLOAD_SECONDS,
