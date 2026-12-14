@@ -70,6 +70,46 @@ Resources:
           Properties:
             ApiId: !Ref HttpApi
 
+  # Transcribe のジョブが終わったら呼ばれ、Claude で日報にして保存する（アプリを閉じていても進む）
+  ProcessFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: ../api/
+      Handler: app.events.handler
+      Runtime: python3.12
+      Architectures: [arm64]
+      MemorySize: 512
+      Timeout: 300  # API Gateway の30秒制限がないので、Claude を長めに待てる
+      Environment:
+        Variables:
+          AUDIO_BUCKET: !Ref AudioBucket
+          REPORTS_TABLE: !Ref ReportsTable
+          CLAUDE_API_KEY_PARAM: !Ref ClaudeApiKeyParam
+          CLAUDE_TIMEOUT: "120"
+          CLAUDE_MAX_RETRIES: "2"
+      Policies:
+        - S3ReadPolicy: { BucketName: !Ref AudioBucket }
+        - DynamoDBCrudPolicy: { TableName: !Ref ReportsTable }
+        - Statement:
+            - Effect: Allow
+              Action: ssm:GetParameter
+              Resource: !Sub arn:aws:ssm:${AWS::Region}:${AWS::AccountId}:parameter${ClaudeApiKeyParam}
+            - Effect: Allow
+              Action: transcribe:GetTranscriptionJob
+              Resource: "*"
+      Events:
+        TranscribeDone:
+          Type: EventBridgeRule
+          Properties:
+            Pattern:
+              source: [aws.transcribe]
+              detail-type: [Transcribe Job State Change]
+              detail:
+                TranscriptionJobStatus: [COMPLETED, FAILED]
+                TranscriptionJobName: [{ prefix: hanasu- }]
+            RetryPolicy:
+              MaximumRetryAttempts: 2
+
   HttpApi:
     Type: AWS::Serverless::HttpApi
     Properties:

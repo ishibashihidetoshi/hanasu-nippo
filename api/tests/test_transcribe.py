@@ -6,7 +6,7 @@ import re
 
 from fastapi.testclient import TestClient
 
-from app import llm, transcribe
+from app import events, llm, transcribe
 from app.auth import current_uid
 from app.main import REPORT_ID, app
 from tests.test_main import BODY
@@ -70,23 +70,35 @@ def test_rejects_bad_audio_key_and_job_name():
     assert client.get("/transcriptions/not-a-job").status_code == 422
 
 
-def test_full_flow_calls_claude_only_once_then_list_and_edit(monkeypatch):
-    assert _start(monkeypatch).status_code == 202
+class FakeJob:
+    """EventBridge から呼ばれたときに events.py が見る Transcribe のジョブ。"""
 
-    monkeypatch.setattr(transcribe, "get_text", lambda bucket, job: ("IN_PROGRESS", None))
-    assert client.get(f"/transcriptions/{JOB}").json()["status"] == "IN_PROGRESS"
+    def get_transcription_job(self, TranscriptionJobName):
+        return {"TranscriptionJob": {"Media": {"MediaFileUri": f"s3://b/{KEY_A}"}, "TranscriptionJobStatus": "COMPLETED"}}
 
+
+def _finish_job(monkeypatch, text="今日は3件でした", status="COMPLETED"):
     calls = []
-    monkeypatch.setattr(transcribe, "get_text", lambda bucket, job: ("COMPLETED", "今日は3件でした"))
+    monkeypatch.setattr(transcribe, "get_text", lambda bucket, job, client=None: (status, text))
     monkeypatch.setattr(llm, "structure_report", lambda text, today: calls.append(1) or BODY)
-    first = client.get(f"/transcriptions/{JOB}").json()
-    second = client.get(f"/transcriptions/{JOB}").json()
-    assert first["report"]["sales"]["count"] == 3
-    assert second == first
-    assert len(calls) == 1  # 2回目は DynamoDB の保存結果を返す
+    events.handle(JOB, client=FakeJob())
+    return calls
 
+
+def test_full_flow_then_list_and_edit(monkeypatch):
+    assert _start(monkeypatch).status_code == 202
+    assert client.get(f"/transcriptions/{JOB}").json()["status"] == "IN_PROGRESS"
+    assert client.get("/reports").json()[0]["status"] == "IN_PROGRESS"  # 処理中も一覧に出る
+
+    calls = _finish_job(monkeypatch)
+    assert len(calls) == 1
+    first = client.get(f"/transcriptions/{JOB}").json()
+    assert first["status"] == "COMPLETED"
+    assert first["report"]["sales"]["count"] == 3
     assert first["report"]["memo"] == ""  # メモは AI が書かない
     assert first["report"]["corrections"] == [{"heard": "手術", "corrected": "施術"}]
+
+    assert _finish_job(monkeypatch) == []  # 同じ通知が2回来ても Claude は1回だけ
 
     edited = BODY.model_dump() | {"title": "直したタイトル", "memo": "自分だけのメモ"}
     assert client.put(f"/reports/{JOB}", json=edited).status_code == 200
@@ -96,18 +108,30 @@ def test_full_flow_calls_claude_only_once_then_list_and_edit(monkeypatch):
     assert listed[0]["report"]["date"] == first["report"]["date"]
 
 
+def test_failed_transcription_is_recorded(monkeypatch):
+    _start(monkeypatch)
+    assert _finish_job(monkeypatch, text=None, status="FAILED") == []
+    d = client.get(f"/transcriptions/{JOB}").json()
+    assert (d["status"], d["error"]) == ("FAILED", "文字起こしに失敗しました")
+
+
+def test_silent_audio_is_failed_without_calling_claude(monkeypatch):
+    _start(monkeypatch)
+    assert _finish_job(monkeypatch, text="  ") == []
+    assert client.get(f"/transcriptions/{JOB}").json()["error"] == "音声から言葉を聞き取れませんでした"
+
+
+def test_edit_before_done_is_409(monkeypatch):
+    _start(monkeypatch)
+    assert client.put(f"/reports/{JOB}", json=BODY.model_dump()).status_code == 409
+
+
 def test_other_user_cannot_see_report(monkeypatch):
     _start(monkeypatch)
     app.dependency_overrides[current_uid] = lambda: "user-b"
     assert client.get(f"/transcriptions/{JOB}").status_code == 404
     assert client.put(f"/reports/{JOB}", json=BODY.model_dump()).status_code == 404
     assert client.get("/reports").json() == []
-
-
-def test_silent_audio_is_422(monkeypatch):
-    _start(monkeypatch)
-    monkeypatch.setattr(transcribe, "get_text", lambda bucket, job: ("COMPLETED", " "))
-    assert client.get(f"/transcriptions/{JOB}").status_code == 422
 
 
 class FakeS3ForDelete:

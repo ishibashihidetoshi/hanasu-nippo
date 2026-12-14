@@ -28,8 +28,10 @@ def _default_client() -> anthropic.Anthropic:
     """Lambda では SSM（SecureString）からキーを読む。ローカルでは環境変数 ANTHROPIC_API_KEY を使う。"""
     param = os.environ.get("CLAUDE_API_KEY_PARAM")
     if param and not os.environ.get("ANTHROPIC_API_KEY"):
-        key = boto3.client("ssm").get_parameter(Name=param, WithDecryption=True)["Parameter"]["Value"]
-        return anthropic.Anthropic(api_key=key, timeout=25, max_retries=0)  # ponytail: API Gateway の30秒に収めるため再試行なし。長くなるなら非同期化
+        key = boto3.client("ssm").get_parameter(Name=param, WithDecryption=True)["Parameter"]["Value"].strip()  # 末尾の改行が入っていても通るように
+        # API の Lambda は API Gateway の30秒に収めるため短く。イベントの Lambda は長めに待って再試行もする
+        timeout = float(os.environ.get("CLAUDE_TIMEOUT", "25"))
+        return anthropic.Anthropic(api_key=key, timeout=timeout, max_retries=int(os.environ.get("CLAUDE_MAX_RETRIES", "0")))
     return anthropic.Anthropic()
 
 

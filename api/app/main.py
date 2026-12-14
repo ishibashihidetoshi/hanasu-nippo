@@ -64,9 +64,10 @@ class TranscriptionRequest(BaseModel):
 
 class TranscriptionStatus(BaseModel):
     report_id: str
-    status: str
+    status: str  # IN_PROGRESS（文字起こし中）→ ORGANIZING（日報に整理中）→ COMPLETED / FAILED
     transcript: str | None = None
     report: Report | None = None
+    error: str | None = None
 
 
 @app.post("/transcriptions", response_model=TranscriptionStatus, status_code=202)
@@ -87,33 +88,34 @@ def _owned(uid: str, report_id: str) -> dict:
 
 @app.get("/transcriptions/{report_id}", response_model=TranscriptionStatus)
 def get_transcription(report_id: str = Path(pattern=REPORT_ID), uid: str = Depends(current_uid)) -> TranscriptionStatus:
+    """進み具合を返すだけ。文字起こし完了後の日報づくりは events.py が AWS 側で行う。"""
     item = _owned(uid, report_id)
-    if "report" in item:  # 保存済みなら Claude を呼ばずにそのまま返す
-        return TranscriptionStatus(report_id=report_id, status="COMPLETED", transcript=item.get("transcript"), report=item["report"])
-    status, text = transcribe.get_text(_bucket(), report_id)
-    if status == "FAILED":
-        raise HTTPException(status_code=502, detail="文字起こしに失敗しました")
-    if text is None:
-        return TranscriptionStatus(report_id=report_id, status=status)
-    if not text.strip():
-        raise HTTPException(status_code=422, detail="音声から言葉を聞き取れませんでした")
-    report = _structure(text, _today())
-    store.put({**item, "status": "COMPLETED", "transcript": text, "report": report.model_dump(mode="json")})
-    return TranscriptionStatus(report_id=report_id, status="COMPLETED", transcript=text, report=report)
+    return TranscriptionStatus(
+        report_id=report_id, status=item["status"], transcript=item.get("transcript"), report=item.get("report"), error=item.get("error")
+    )
 
 
 class SavedReport(BaseModel):
     report_id: str
     created_at: str
-    report: Report
+    status: str
+    report: Report | None = None  # 処理中・失敗のときは None
     transcript: str | None = None
+    error: str | None = None
+
+
+def _saved(i: dict) -> SavedReport:
+    return SavedReport(
+        report_id=i["report_id"], created_at=i["created_at"], status=i["status"],
+        report=i.get("report"), transcript=i.get("transcript"), error=i.get("error"),
+    )
 
 
 @app.get("/reports", response_model=list[SavedReport])
 def list_reports(uid: str = Depends(current_uid)) -> list[SavedReport]:
-    items = [i for i in store.list_for(uid) if "report" in i]
-    items.sort(key=lambda i: i["created_at"], reverse=True)
-    return [SavedReport(report_id=i["report_id"], created_at=i["created_at"], report=i["report"], transcript=i.get("transcript")) for i in items]
+    """処理中・失敗も含めて新しい順に返す（画面を閉じても、戻ってきたとき一覧で分かる）。"""
+    items = sorted(store.list_for(uid), key=lambda i: i["created_at"], reverse=True)
+    return [_saved(i) for i in items]
 
 
 @app.put("/reports/{report_id}", response_model=SavedReport)
@@ -123,8 +125,9 @@ def update_report(body: ReportEdit, report_id: str = Path(pattern=REPORT_ID), ui
     if "report" not in item:
         raise HTTPException(status_code=409, detail="まだ日報ができていません")
     report = Report(date=item["report"]["date"], **body.model_dump())
-    store.put({**item, "report": report.model_dump(mode="json")})
-    return SavedReport(report_id=report_id, created_at=item["created_at"], report=report, transcript=item.get("transcript"))
+    item = {**item, "report": report.model_dump(mode="json")}
+    store.put(item)
+    return _saved(item)
 
 
 @app.delete("/me", status_code=204)

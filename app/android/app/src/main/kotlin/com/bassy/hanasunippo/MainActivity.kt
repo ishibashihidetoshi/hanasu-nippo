@@ -1,4 +1,4 @@
-package dev.ishibashi.hanasu_nippo
+package com.bassy.hanasunippo
 
 import io.flutter.embedding.android.FlutterActivity
 
