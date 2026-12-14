@@ -1,0 +1,7 @@
+# 標準のルールをそのまま使い、誤検知になる場所だけ外す
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Podfile.lock の SPEC CHECKSUMS は公開ライブラリのハッシュ値で、秘密ではない"
+paths = ['''(^|/)Podfile\.lock$''']

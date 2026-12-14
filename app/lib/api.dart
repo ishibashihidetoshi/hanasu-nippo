@@ -34,7 +34,7 @@ class ApiClient {
     final res = await http.Response.fromStream(await _http.send(req));
     final data = res.body.isEmpty ? null : jsonDecode(utf8.decode(res.bodyBytes));
     if (res.statusCode >= 400) {
-      throw ApiException(res.statusCode, (data is Map ? data['detail'] : null)?.toString() ?? 'エラー ${res.statusCode}');
+      throw ApiException(res.statusCode, (data is Map ? data['detail'] : null)?.toString() ?? '通信エラー（${res.statusCode}）');
     }
     return data;
   }
@@ -47,21 +47,24 @@ class ApiClient {
       headers: {'Content-Type': 'audio/mp4'},
       body: await file.readAsBytes(),
     );
-    if (res.statusCode != 200) throw ApiException(res.statusCode, '音声のアップロードに失敗しました');
+    if (res.statusCode != 200) throw ApiException(res.statusCode, '音声を送れませんでした');
     return up['audio_key'] as String;
   }
 
+  /// 文字起こしを始め、受付番号を返す。
   Future<String> startTranscription(String audioKey) async =>
       (await _send('POST', '/transcriptions', {'audio_key': audioKey}) as Map)['report_id'] as String;
 
-  /// 完了していれば日報、まだなら null。
-  Future<Report?> getTranscription(String reportId) async {
-    final j = await _send('GET', '/transcriptions/$reportId') as Map<String, dynamic>;
-    return j['report'] == null ? null : Report.fromJson(j['report'] as Map<String, dynamic>);
-  }
+  Future<SavedReport> getTranscription(String reportId) async =>
+      SavedReport.fromJson(await _send('GET', '/transcriptions/$reportId') as Map<String, dynamic>);
 
   Future<List<SavedReport>> listReports() async =>
       [for (final j in await _send('GET', '/reports') as List) SavedReport.fromJson(j as Map<String, dynamic>)];
 
-  Future<void> updateReport(String reportId, Report report) => _send('PUT', '/reports/$reportId', report.toBodyJson());
+  Future<void> updateReport(String reportId, Report report) => _send('PUT', '/reports/$reportId', report.toEditJson());
+
+  Future<void> deleteReport(String reportId) => _send('DELETE', '/reports/$reportId');
+
+  /// 本人の日報・音声・文字起こしをすべて消す
+  Future<void> deleteMyData() => _send('DELETE', '/me');
 }

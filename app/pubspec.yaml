@@ -40,13 +40,14 @@ dependencies:
   record: ^6.2.1
   path_provider: ^2.1.6
   http: ^1.7.0
-  google_fonts: ^8.2.1
   share_plus: ^13.3.1
   pdf: ^3.12.0
   printing: ^5.14.3
   shared_preferences: ^2.5.6
   flutter_local_notifications: ^22.3.3
   timezone: ^0.11.2
+  flutter_localizations:
+    sdk: flutter
 
 dev_dependencies:
   flutter_test:
@@ -64,6 +65,19 @@ dev_dependencies:
 
 # The following section is specific to Flutter packages.
 flutter:
+  fonts:
+    # 本文（Google Fonts, SIL Open Font License。assets/fonts/OFL-*.txt）
+    - family: ZenKakuGothicNew
+      fonts:
+        - asset: assets/fonts/ZenKakuGothicNew-Regular.ttf
+        - asset: assets/fonts/ZenKakuGothicNew-Bold.ttf
+          weight: 700
+    # 日付と数字（数字・日付の文字だけに絞って軽くしたもの）
+    - family: ShipporiMinchoB1
+      fonts:
+        - asset: assets/fonts/ShipporiMinchoB1-Regular-subset.ttf
+        - asset: assets/fonts/ShipporiMinchoB1-Bold-subset.ttf
+          weight: 700
 
   # The following line ensures that the Material Icons font is
   # included with your application, so that you can use the icons in
@@ -100,3 +114,9 @@ flutter:
   #
   # For details regarding fonts from package dependencies,
   # see https://flutter.dev/to/font-from-package
+
+
+
+dependency_overrides:
+  # pdf が使う image の新しい版（4.6以降）は、今の Flutter で入る archive 4.0.9 と合わないため固定
+  image: 4.5.4
