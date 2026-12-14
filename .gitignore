@@ -30,3 +30,8 @@ app/android/.gradle/
 .DS_Store
 .vscode/
 .idea/
+
+# Firebase の設定（flutterfire configure で各自生成。.example を参照）
+app/lib/firebase_options.dart
+app/ios/firebase_app_id_file.json
+app/firebase.json
