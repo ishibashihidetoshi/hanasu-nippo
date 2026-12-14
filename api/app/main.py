@@ -9,7 +9,7 @@ from fastapi import Depends, FastAPI, HTTPException, Path
 from mangum import Mangum
 from pydantic import BaseModel, Field
 
-from app import llm, store, transcribe
+from app import llm, push, store, transcribe
 from app.auth import current_uid
 from app.schemas import Report, ReportEdit, StructureRequest
 
@@ -29,6 +29,29 @@ def _bucket() -> str:
     return os.environ["AUDIO_BUCKET"]
 
 
+DAILY_LIMIT = int(os.environ.get("DAILY_LIMIT", "10"))
+LIMIT_MESSAGE = "今日の上限に達しました"
+
+
+def _count_use(uid: str) -> None:
+    """Claude や Transcribe を呼ぶ前に1回数える。費用を守るため、上限はサーバー側で数える。"""
+    try:
+        store.count_use(uid, _today().isoformat(), DAILY_LIMIT)
+    except store.LimitReached as e:
+        raise HTTPException(status_code=429, detail=LIMIT_MESSAGE) from e
+
+
+class Usage(BaseModel):
+    used: int
+    limit: int
+
+
+@app.get("/usage", response_model=Usage)
+def usage(uid: str = Depends(current_uid)) -> Usage:
+    """今日あと何回作れるかを、録音を始める前に画面で知らせるため。"""
+    return Usage(used=store.uses_on(uid, _today().isoformat()), limit=DAILY_LIMIT)
+
+
 def _structure(text: str, today) -> Report:
     try:
         body = llm.structure_report(text, today)
@@ -39,6 +62,7 @@ def _structure(text: str, today) -> Report:
 
 @app.post("/reports/structure", response_model=Report)
 def structure(req: StructureRequest, uid: str = Depends(current_uid)) -> Report:
+    _count_use(uid)
     return _structure(req.text, req.date or _today())
 
 
@@ -77,6 +101,7 @@ class TranscriptionStatus(BaseModel):
 def start_transcription(req: TranscriptionRequest, uid: str = Depends(current_uid)) -> TranscriptionStatus:
     if not req.audio_key.startswith(f"audio/{uid}/"):
         raise HTTPException(status_code=403, detail="自分の音声だけを文字起こしできます")
+    _count_use(uid)
     report_id = transcribe.start_job(_bucket(), req.audio_key)
     store.put({"user_id": uid, "report_id": report_id, "status": "IN_PROGRESS", "audio_key": req.audio_key, "created_at": datetime.now(ZoneInfo("Asia/Tokyo")).isoformat()})
     return TranscriptionStatus(report_id=report_id, status="IN_PROGRESS")
@@ -146,6 +171,18 @@ def delete_my_data(uid: str = Depends(current_uid)) -> None:
     """本人の日報・音声・文字起こしをすべて消す（ログインアカウント自体はアプリ側で消す）。"""
     ids = store.delete_all(uid)
     transcribe.delete_user_files(_bucket(), uid, ids)
+    push.forget(uid)
+
+
+class PushSetting(BaseModel):
+    token: str = Field(min_length=10, max_length=4096)  # 端末の FCM トークン
+    enabled: bool
+
+
+@app.put("/me/push", status_code=204)
+def set_push(body: PushSetting, uid: str = Depends(current_uid)) -> None:
+    """「日報ができたら通知」のオン・オフ。オンの端末のトークンだけを持つ。"""
+    (push.add_token if body.enabled else push.remove_token)(uid, body.token)
 
 
 handler = Mangum(app)  # Lambda から呼ばれる入口

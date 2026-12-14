@@ -1,11 +1,11 @@
 import 'package:firebase_core/firebase_core.dart';
+import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'firebase_options.dart';
-import 'notifications.dart';
 import 'providers.dart';
 import 'screens/shell.dart';
 import 'screens/welcome_screen.dart';
@@ -14,7 +14,8 @@ import 'theme.dart';
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
-  await DailyReminder.init();
+  // アプリを開いているときに届いた通知も、画面の上に出す（iOS）
+  await FirebaseMessaging.instance.setForegroundNotificationPresentationOptions(alert: true, sound: true);
   final prefs = await SharedPreferences.getInstance();
   runApp(ProviderScope(overrides: [prefsProvider.overrideWithValue(prefs)], child: const App()));
 }

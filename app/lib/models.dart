@@ -115,6 +115,9 @@ class SavedReport {
   final String? transcript;
   final String? error;
 
+  /// 画面に出す短い受付番号（id の末尾から作る4桁。問い合わせのときの目印）
+  String get receiptNo => receiptNoOf(id);
+
   factory SavedReport.fromJson(Map<String, dynamic> j) => SavedReport(
         id: j['report_id'] as String,
         createdAt: (j['created_at'] as String?) ?? '',
@@ -123,4 +126,16 @@ class SavedReport {
         transcript: j['transcript'] as String?,
         error: j['error'] as String?,
       );
+}
+
+String receiptNoOf(String id) =>
+    (int.parse(id.replaceAll(RegExp('[^0-9a-f]'), '').substring(24), radix: 16) % 10000).toString().padLeft(4, '0');
+
+/// 今日あと何回日報を作れるか（費用を守るため、上限はサーバーが数える）
+class Usage {
+  const Usage({required this.used, required this.limit});
+  final int used;
+  final int limit;
+  int get left => (limit - used).clamp(0, limit);
+  factory Usage.fromJson(Map<String, dynamic> j) => Usage(used: j['used'] as int, limit: j['limit'] as int);
 }

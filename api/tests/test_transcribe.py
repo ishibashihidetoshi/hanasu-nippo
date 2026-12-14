@@ -3,12 +3,16 @@
 import io
 import json
 import re
+from types import SimpleNamespace
 
 from fastapi.testclient import TestClient
 
-from app import events, llm, transcribe
+from app import events, llm, push, transcribe
+
+real_notify = push.notify  # conftest が偽物に差し替える前の本物
 from app.auth import current_uid
 from app.main import REPORT_ID, app
+from tests.conftest import db_devices
 from tests.test_main import BODY
 
 JOB = "hanasu-12345678-1234-1234-1234-123456789abc"
@@ -99,6 +103,7 @@ def test_full_flow_then_list_and_edit(monkeypatch):
     assert first["report"]["corrections"] == [{"heard": "手術", "corrected": "施術"}]
 
     assert _finish_job(monkeypatch) == []  # 同じ通知が2回来ても Claude は1回だけ
+    assert db_devices["sent"] == [("user-a", "日報ができました", BODY.title, JOB)]  # スマホへの通知も1回だけ
 
     edited = BODY.model_dump() | {"title": "直したタイトル", "memo": "自分だけのメモ"}
     assert client.put(f"/reports/{JOB}", json=edited).status_code == 200
@@ -188,3 +193,50 @@ def test_delete_one_report_removes_its_audio(monkeypatch, fake_env):
     assert client.delete(f"/reports/{JOB}").status_code == 204
     assert seen == {"ids": [JOB], "audio": [KEY_A]}
     assert fake_env == {}
+
+
+def test_daily_limit_blocks_the_11th_without_starting_a_job(monkeypatch):
+    started = []
+    monkeypatch.setattr(transcribe, "start_job", lambda bucket, key: started.append(key) or JOB)
+    codes = [client.post("/transcriptions", json={"audio_key": KEY_A}).status_code for _ in range(11)]
+    assert codes == [202] * 10 + [429]
+    assert client.get("/usage").json() == {"used": 10, "limit": 10}
+    assert len(started) == 10  # 11回目は Transcribe も呼ばない（費用がかからない）
+    assert client.post("/transcriptions", json={"audio_key": KEY_A}).json()["detail"] == "今日の上限に達しました"
+
+
+def test_push_setting_on_off_and_forgotten_on_delete(monkeypatch):
+    monkeypatch.setattr(transcribe, "delete_user_files", lambda *a, **k: None)
+    assert client.put("/me/push", json={"token": "token-aaaaaaaa", "enabled": True}).status_code == 204
+    assert db_devices["devices"]["user-a"] == {"token-aaaaaaaa"}
+    client.put("/me/push", json={"token": "token-aaaaaaaa", "enabled": False})
+    assert db_devices["devices"]["user-a"] == set()
+    client.put("/me/push", json={"token": "token-aaaaaaaa", "enabled": True})
+    client.delete("/me")
+    assert "user-a" not in db_devices["devices"]
+
+
+class FakeFcm:
+    def __init__(self, codes):
+        self.codes, self.posted = codes, []
+
+    def post(self, url, json, timeout):
+        self.posted.append((url, json))
+        code = self.codes[json["message"]["fid"]]
+        return SimpleNamespace(status_code=code, text="UNREGISTERED" if code == 404 else "")
+
+
+def test_notify_sends_to_each_device_and_drops_dead_tokens(monkeypatch):
+    removed = []
+    monkeypatch.setattr(push, "tokens", lambda u: {"alive", "gone"})
+    monkeypatch.setattr(push, "remove_token", lambda u, t: removed.append(t))
+    fcm = FakeFcm({"alive": 200, "gone": 404})
+    real_notify("user-a", "日報ができました", "施術3件", JOB, session=(fcm, "hanasu-nippo"))
+    assert {j["message"]["fid"] for _, j in fcm.posted} == {"alive", "gone"}
+    assert fcm.posted[0][0] == "https://fcm.googleapis.com/v1/projects/hanasu-nippo/messages:send"
+    assert removed == ["gone"]
+
+
+def test_notify_never_breaks_report_making(monkeypatch):
+    monkeypatch.setattr(push, "tokens", lambda u: (_ for _ in ()).throw(RuntimeError("DynamoDB down")))
+    real_notify("user-a", "t", "b", JOB)  # 例外を外に出さない

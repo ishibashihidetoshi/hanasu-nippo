@@ -12,6 +12,7 @@ const apiUrl = String.fromEnvironment(
 
 class ApiException implements Exception {
   ApiException(this.status, this.message);
+  bool get isDailyLimit => status == 429;
   final int status;
   final String message;
   @override
@@ -64,6 +65,10 @@ class ApiClient {
   Future<void> updateReport(String reportId, Report report) => _send('PUT', '/reports/$reportId', report.toEditJson());
 
   Future<void> deleteReport(String reportId) => _send('DELETE', '/reports/$reportId');
+
+  Future<void> setPush(String token, {required bool enabled}) => _send('PUT', '/me/push', {'token': token, 'enabled': enabled});
+
+  Future<Usage> getUsage() async => Usage.fromJson(await _send('GET', '/usage') as Map<String, dynamic>);
 
   /// 本人の日報・音声・文字起こしをすべて消す
   Future<void> deleteMyData() => _send('DELETE', '/me');

@@ -23,7 +23,7 @@ class _RecordingScreenState extends ConsumerState<RecordingScreen> {
   Timer? _timer;
   StreamSubscription<Amplitude>? _amp;
   var _seconds = 0;
-  final _levels = List<double>.filled(32, 0.05, growable: true); // 波形（0〜1）
+  final _levels = List<double>.filled(28, 0.05, growable: true); // 波形（0〜1）
   String? _error;
   var _sent = false; // 「止めて日報にする」を押したか
 
@@ -72,7 +72,7 @@ class _RecordingScreenState extends ConsumerState<RecordingScreen> {
     _sent = true;
     final path = await _stop();
     if (!mounted || path == null) return;
-    await Navigator.of(context).pushReplacement(MaterialPageRoute<void>(builder: (_) => ProcessingScreen(audio: File(path))));
+    await Navigator.of(context).pushReplacement(MaterialPageRoute<void>(builder: (_) => ProcessingScreen(audio: File(path), seconds: _seconds)));
   }
 
   Future<void> _retry() async {
@@ -94,57 +94,109 @@ class _RecordingScreenState extends ConsumerState<RecordingScreen> {
   String _mmss(int s) => '${s ~/ 60}:${(s % 60).toString().padLeft(2, '0')}';
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-        appBar: AppBar(title: const Text('録音中')),
-        body: SafeArea(
+  Widget build(BuildContext context) {
+    final left = (_max - _seconds).clamp(0, _max);
+    return Scaffold(
+      backgroundColor: AppColors.night,
+      appBar: AppBar(
+        backgroundColor: AppColors.night,
+        foregroundColor: Colors.white,
+        leading: IconButton(tooltip: '録音をやめて戻る', icon: const Icon(Icons.close), onPressed: () => Navigator.of(context).pop()),
+      ),
+      body: SafeArea(
+        top: false,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(28, 0, 28, 24),
           child: _error != null
-              ? Padding(padding: const EdgeInsets.all(24), child: Text(_error!, style: const TextStyle(color: AppColors.danger)))
-              : Padding(
-                  padding: const EdgeInsets.all(24),
-                  child: Column(children: [
-                    const Spacer(),
-                    Row(mainAxisAlignment: MainAxisAlignment.spaceEvenly, children: [
-                      _time('経過', _mmss(_seconds)),
-                      _time('残り', _mmss((_max - _seconds).clamp(0, _max))),
+              ? Text(_error!, style: const TextStyle(color: Colors.white, fontSize: 16, height: 1.7))
+              : Column(children: [
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                    decoration: BoxDecoration(color: AppColors.danger.withValues(alpha: 0.18), borderRadius: BorderRadius.circular(999)),
+                    child: const Row(mainAxisSize: MainAxisSize.min, children: [
+                      Dot(Color(0xFFFF8A73)),
+                      SizedBox(width: 8),
+                      Text('録音中', style: TextStyle(color: Color(0xFFFFD9D0), fontSize: 14, fontWeight: FontWeight.w700)),
                     ]),
-                    const SizedBox(height: 32),
-                    Semantics(
-                      label: '録音中の音の大きさ',
-                      child: SizedBox(
-                        height: 80,
-                        child: Row(crossAxisAlignment: CrossAxisAlignment.center, children: [
-                          for (final l in _levels)
-                            Expanded(
-                              child: Container(
-                                margin: const EdgeInsets.symmetric(horizontal: 2),
-                                height: 80 * l,
-                                decoration: BoxDecoration(color: AppColors.ai, borderRadius: BorderRadius.circular(3)),
-                              ),
-                            ),
-                        ]),
+                  ),
+                  const SizedBox(height: 28),
+                  Semantics(
+                    label: '経過 ${_seconds ~/ 60}分${_seconds % 60}秒',
+                    child: ExcludeSemantics(child: Text(_mmss(_seconds), style: numberStyle(80, color: Colors.white).copyWith(height: 1))),
+                  ),
+                  const SizedBox(height: 10),
+                  Text('残り $left秒', style: const TextStyle(color: AppColors.nightSub, fontSize: 14)),
+                  const SizedBox(height: 20),
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(999),
+                    child: LinearProgressIndicator(
+                      value: _seconds / _max,
+                      minHeight: 6,
+                      color: AppColors.gold,
+                      backgroundColor: Colors.white.withValues(alpha: 0.12),
+                    ),
+                  ),
+                  const SizedBox(height: 28),
+                  ExcludeSemantics(
+                    child: SizedBox(
+                      height: 140,
+                      child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+                        for (final l in _levels)
+                          Container(
+                            width: 5,
+                            height: 140 * l,
+                            margin: const EdgeInsets.symmetric(horizontal: 2.5),
+                            decoration: BoxDecoration(color: AppColors.wave, borderRadius: BorderRadius.circular(999)),
+                          ),
+                      ]),
+                    ),
+                  ),
+                  const SizedBox(height: 20),
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 16),
+                    decoration: BoxDecoration(color: Colors.white.withValues(alpha: 0.08), borderRadius: BorderRadius.circular(18)),
+                    child: const Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      Text('話しやすい順番', style: TextStyle(color: AppColors.nightSub, fontSize: 12)),
+                      SizedBox(height: 8),
+                      Text('今日やったこと → 売上と件数 → 明日の予定 → 気づき', style: TextStyle(color: Colors.white, fontSize: 14, height: 1.7)),
+                    ]),
+                  ),
+                  const Spacer(),
+                  Semantics(
+                    button: true,
+                    label: '録音を止めて日報にする',
+                    child: GestureDetector(
+                      onTap: _seconds == 0 ? null : _finish,
+                      child: Container(
+                        width: 96,
+                        height: 96,
+                        decoration: BoxDecoration(
+                          color: Colors.white,
+                          shape: BoxShape.circle,
+                          boxShadow: [BoxShadow(color: Colors.white.withValues(alpha: 0.12), spreadRadius: 10)],
+                        ),
+                        child: Center(
+                          child: Container(
+                            width: 30,
+                            height: 30,
+                            decoration: BoxDecoration(color: AppColors.danger, borderRadius: BorderRadius.circular(8)),
+                          ),
+                        ),
                       ),
                     ),
-                    const Spacer(),
-                    FilledButton.icon(
-                      onPressed: _seconds == 0 ? null : _finish,
-                      icon: const Icon(Icons.stop_rounded),
-                      label: const Text('止めて日報にする', style: TextStyle(fontSize: 18)),
-                      style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(56)),
-                    ),
-                    const SizedBox(height: 12),
-                    OutlinedButton.icon(
-                      onPressed: _retry,
-                      icon: const Icon(Icons.replay),
-                      label: const Text('やり直す'),
-                      style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(52)),
-                    ),
-                  ]),
-                ),
+                  ),
+                  const SizedBox(height: 16),
+                  const ExcludeSemantics(child: Text('止めて日報にする', style: TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.w700))),
+                  const SizedBox(height: 8),
+                  TextButton(
+                    onPressed: _retry,
+                    child: const Text('やり直す',
+                        style: TextStyle(color: AppColors.paleAi, fontSize: 14, decoration: TextDecoration.underline, decorationColor: AppColors.paleAi)),
+                  ),
+                ]),
         ),
-      );
-
-  Widget _time(String label, String value) => Column(children: [
-        Text(label, style: const TextStyle(color: AppColors.sub)),
-        Text(value, style: numberStyle(44)),
-      ]);
+      ),
+    );
+  }
 }

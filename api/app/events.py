@@ -9,13 +9,18 @@ from zoneinfo import ZoneInfo
 
 import boto3
 
-from app import llm, store, transcribe
+from app import llm, push, store, transcribe
 from app.schemas import Report
 
 
 def _user_id(job: dict) -> str:
     # 音声の場所は audio/{user_id}/xxx.m4a。API がそこにしか置かせないので、持ち主が分かる
     return job["Media"]["MediaFileUri"].split("/")[4]
+
+
+def _failed(item: dict, error: str, **extra) -> None:
+    store.put({**item, **extra, "status": "FAILED", "error": error})
+    push.notify(item["user_id"], "日報を作れませんでした", error, item["report_id"])
 
 
 def handle(job_name: str, client=None) -> None:
@@ -26,20 +31,21 @@ def handle(job_name: str, client=None) -> None:
         return
     status, text = transcribe.get_text(os.environ["AUDIO_BUCKET"], job_name, client=client)
     if status != "COMPLETED":
-        store.put({**item, "status": "FAILED", "error": "文字起こしに失敗しました"})
+        _failed(item, "文字起こしに失敗しました")
         return
     if not text or not text.strip():
-        store.put({**item, "status": "FAILED", "error": "音声から言葉を聞き取れませんでした"})
+        _failed(item, "音声から言葉を聞き取れませんでした")
         return
     store.put({**item, "status": "ORGANIZING", "transcript": text})
     today = datetime.fromisoformat(item["created_at"]).astimezone(ZoneInfo("Asia/Tokyo")).date()
     try:
         body = llm.structure_report(text, today)
     except Exception:
-        store.put({**item, "status": "FAILED", "transcript": text, "error": "日報への整理に失敗しました"})
+        _failed(item, "日報への整理に失敗しました", transcript=text)
         raise  # Lambda の失敗として記録し、ログで原因を追えるようにする
     report = Report(date=today, **body.model_dump())
     store.put({**item, "status": "COMPLETED", "transcript": text, "report": report.model_dump(mode="json")})
+    push.notify(item["user_id"], "日報ができました", report.title, job_name)
 
 
 def handler(event, context):

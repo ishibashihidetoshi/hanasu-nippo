@@ -53,6 +53,7 @@ class FakeClient:
 
     def _parse(self, **kwargs):
         self.calls += 1
+        self.kwargs = kwargs
         r = self.results.pop(0)
         if isinstance(r, Exception):
             raise r
@@ -77,3 +78,16 @@ def test_gives_up_after_max_attempts():
     with pytest.raises(RuntimeError):
         llm.structure_report("x", date(2026, 12, 14), client=fake)
     assert fake.calls == llm.MAX_ATTEMPTS
+
+
+def test_model_comes_from_setting_and_haiku_gets_no_fallback(monkeypatch):
+    ok = SimpleNamespace(stop_reason="end_turn", parsed_output=BODY)
+    monkeypatch.setenv("CLAUDE_MODEL", "claude-haiku-5-5")
+    fake = FakeClient([ok])
+    llm.structure_report("x", date(2026, 12, 14), client=fake)
+    assert fake.kwargs["model"] == "claude-haiku-5-5" and "fallbacks" not in fake.kwargs  # Haiku は fallback 非対応
+
+    monkeypatch.setenv("CLAUDE_MODEL", "claude-sonnet-5-5")
+    fake = FakeClient([ok])
+    llm.structure_report("x", date(2026, 12, 14), client=fake)
+    assert fake.kwargs["model"] == "claude-sonnet-5-5" and fake.kwargs["fallbacks"] == "default"

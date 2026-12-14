@@ -11,13 +11,17 @@ from pydantic import ValidationError
 from app.schemas import ReportBody
 
 # モデル名は変わるので、実装時点の公式ドキュメントで確認した名前を使う（2026-12 時点）
-MODEL = "claude-opus-5-5"
+# 費用に合わせて、デプロイ時のパラメータ（環境変数 CLAUDE_MODEL）で切り替える
+DEFAULT_MODEL = "claude-opus-5-5"
+# 安全判定で断られたときに別モデルで自動再実行する機能（server-side fallback）が使えるモデル。Haiku 5.5 は非対応
+FALLBACK_MODELS = {"claude-opus-5-5", "claude-sonnet-5-5"}
 MAX_ATTEMPTS = 2
 
 SYSTEM = """あなたは一人で働く事業者の日報係です。
 話し言葉の文章から、今日やったこと・売上・次の予定・気づきを取り出して整理します。
 - 話に出てこない内容は作らない。売上が出てこなければ金額も件数も null にする。
-- 「明日」「来週月曜」などは、与えられた今日の日付から具体的な日付にする。
+- 「明日」「来週月曜」などは、与えられた今日の日付と曜日から具体的な日付にする。「来週の◯曜」は、今日を含む週の次の週の◯曜日。
+- 予定の when には、話に出てきた日付と時刻だけを書く。時刻が話されていなければ日付だけにし、時刻を推測で補わない。
 - 箇条書きは短く、話した人の言葉をなるべく残す。
 - タイトルはその日の内容が分かる20文字以内の短い言葉にする。
 - 文章は音声の文字起こしなので、聞き間違いがある。文脈から明らかな聞き間違い（例：整体院の話で「手術」→「施術」）は直して使い、corrections に元の言葉と直した言葉を入れる。確信がなければ直さない。"""
@@ -35,20 +39,25 @@ def _default_client() -> anthropic.Anthropic:
     return anthropic.Anthropic()
 
 
-def structure_report(text: str, today: date, client: anthropic.Anthropic | None = None) -> ReportBody:
+def model() -> str:
+    return os.environ.get("CLAUDE_MODEL") or DEFAULT_MODEL
+
+
+def structure_report(text: str, today: date, client: anthropic.Anthropic | None = None, model_name: str | None = None) -> ReportBody:
     client = client or _default_client()
+    name = model_name or model()
+    fallback = {"betas": ["server-side-fallback-2026-07-01"], "fallbacks": "default"} if name in FALLBACK_MODELS else {}
     last_error: Exception | None = None
     for _ in range(MAX_ATTEMPTS):
         try:
             response = client.beta.messages.parse(
-                model=MODEL,
+                model=name,
                 max_tokens=16000,
                 system=SYSTEM,
-                messages=[{"role": "user", "content": f"今日の日付: {today.isoformat()}\n\n話した内容:\n{text}"}],
+                messages=[{"role": "user", "content": f"今日の日付: {today.isoformat()}（{'月火水木金土日'[today.weekday()]}）\n\n話した内容:\n{text}"}],
                 output_format=ReportBody,
                 output_config={"effort": "low"},  # 単純な整理なので low で十分
-                betas=["server-side-fallback-2026-07-01"],
-                fallbacks="default",  # 安全判定で断られたとき、別モデルで自動再実行
+                **fallback,
             )
         except ValidationError as e:  # スキーマに合わない出力 → もう一度頼む
             last_error = e

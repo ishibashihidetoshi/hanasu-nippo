@@ -4,7 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../auth_service.dart';
 import '../export.dart';
-import '../notifications.dart';
+import '../push.dart';
 import '../providers.dart';
 import '../theme.dart';
 import 'terms_screen.dart';
@@ -78,24 +78,55 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     if (ok != true) return;
     await _run(() async {
       await ref.read(apiProvider).deleteMyData();
-      await DailyReminder.cancel();
       await AuthService.deleteAccount(); // ログアウト扱いになり、「はじめる」画面に戻る
       if (mounted) Navigator.of(context).popUntil((r) => r.isFirst);
     });
   }
 
-  Future<void> _toggleNotify(bool on) async {
-    final s = ref.read(settingsProvider);
-    var time = s.notifyTime;
-    if (on) {
-      final picked = await showTimePicker(context: context, initialTime: time, helpText: '毎日お知らせする時刻');
-      if (picked == null) return;
-      time = picked;
-      if (!await DailyReminder.schedule(time)) return _say('通知が許可されていません。設定アプリから許可してください');
-    } else {
-      await DailyReminder.cancel();
-    }
-    await ref.read(settingsProvider.notifier).setNotify(on, time);
+  Future<void> _toggleNotify() => _run(() async {
+        final api = ref.read(apiProvider);
+        final on = ref.read(settingsProvider).notifyDone != true;
+        if (on && !await PushNotice.enable(api)) {
+          return _say('通知が許可されていません。設定アプリの「話すだけ日報」から通知をオンにしてください');
+        }
+        if (!on) await PushNotice.disable(api);
+        await ref.read(settingsProvider.notifier).setNotifyDone(on);
+      });
+
+  Future<void> _pickSeconds() async {
+    final current = ref.read(settingsProvider).recordSeconds;
+    final v = await showModalBottomSheet<int>(
+      context: context,
+      showDragHandle: true,
+      builder: (c) => SafeArea(
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          const ListTile(title: Text('録音の長さ（最大）', style: TextStyle(fontWeight: FontWeight.w700))),
+          for (final sec in [30, 45, 60])
+            ListTile(
+              title: Text('$sec秒'),
+              trailing: sec == current ? const Icon(Icons.check, color: AppColors.ai) : null,
+              selected: sec == current,
+              onTap: () => Navigator.pop(c, sec),
+            ),
+        ]),
+      ),
+    );
+    if (v != null) await ref.read(settingsProvider.notifier).setRecordSeconds(v);
+  }
+
+  Future<void> _pickExport() async {
+    final pdf = await showModalBottomSheet<bool>(
+      context: context,
+      showDragHandle: true,
+      builder: (c) => SafeArea(
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          const ListTile(title: Text('日報をまとめて書き出す', style: TextStyle(fontWeight: FontWeight.w700))),
+          ListTile(leading: const Icon(Icons.picture_as_pdf_outlined), title: const Text('PDF（印刷・保存用）'), onTap: () => Navigator.pop(c, true)),
+          ListTile(leading: const Icon(Icons.table_chart_outlined), title: const Text('CSV（表計算ソフト用）'), onTap: () => Navigator.pop(c, false)),
+        ]),
+      ),
+    );
+    if (pdf != null) await _export(pdf);
   }
 
   @override
@@ -103,104 +134,110 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     final user = ref.watch(authProvider).valueOrNull ?? FirebaseAuth.instance.currentUser;
     final linked = user == null ? <String>{} : AuthService.linkedProviders(user);
     final s = ref.watch(settingsProvider);
+    final notifyOn = s.notifyDone == true;
 
     return Scaffold(
-      appBar: AppBar(title: const Text('設定')),
+      appBar: AppBar(title: const Text('設定', style: TextStyle(fontSize: 24, fontWeight: FontWeight.w700))),
       body: AbsorbPointer(
         absorbing: _busy,
-        child: ListView(padding: const EdgeInsets.fromLTRB(20, 0, 20, 32), children: [
-          _header('日報の引き継ぎ'),
+        child: ListView(padding: const EdgeInsets.fromLTRB(20, 8, 20, 32), children: [
           AppCard(
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              linked.isEmpty
-                  ? const Tag('未連携（この端末だけに保存）', color: AppColors.caution, icon: Icons.warning_amber)
-                  : Tag('連携済み（${linked.map((p) => p == 'apple.com' ? 'Apple' : 'Google').join('・')}）', color: AppColors.ok, icon: Icons.check),
-              const SizedBox(height: 8),
-              const Text('連携しておくと、機種変更やアプリの入れ直しのあとも日報を引き継げます。', style: TextStyle(color: AppColors.sub)),
-              const SizedBox(height: 12),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              Row(children: [
+                const Expanded(child: Text('日報の引き継ぎ', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700))),
+                linked.isEmpty
+                    ? const Tag('未連携', color: AppColors.caution, background: AppColors.cautionBg)
+                    : Tag('連携済み（${linked.map((p) => p == 'apple.com' ? 'Apple' : 'Google').join('・')}）',
+                        color: AppColors.okText, background: AppColors.okBg, icon: Icons.check),
+              ]),
+              const SizedBox(height: 10),
+              Text(
+                linked.isEmpty
+                    ? '今はこの端末だけで使っています。アプリを消したり機種変更したりすると、日報を引き継げません。連携すると、今までの日報もそのまま引き継がれます。'
+                    : '機種変更やアプリの入れ直しのあとも、同じアカウントでサインインすれば日報を引き継げます。',
+                style: const TextStyle(color: AppColors.sub, fontSize: 13, height: 1.7),
+              ),
+              const SizedBox(height: 14),
               // iOS では Google と並べて「Appleでサインイン」を必ず出す（App Store の審査ルール）
               if (AuthService.appleAvailable && !linked.contains('apple.com'))
                 Padding(
-                  padding: const EdgeInsets.only(bottom: 8),
+                  padding: const EdgeInsets.only(bottom: 10),
                   child: FilledButton.icon(
-                    style: FilledButton.styleFrom(backgroundColor: Colors.black, minimumSize: const Size.fromHeight(52)),
+                    style: FilledButton.styleFrom(backgroundColor: Colors.black, foregroundColor: Colors.white, minimumSize: const Size.fromHeight(52)),
                     onPressed: () => _link('apple.com'),
                     icon: const Icon(Icons.apple),
-                    label: const Text('Appleで連携'),
+                    label: const Text('Appleで連携', style: TextStyle(fontWeight: FontWeight.w700)),
                   ),
                 ),
               if (!linked.contains('google.com'))
                 OutlinedButton.icon(
-                  style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(52)),
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: AppColors.text,
+                    side: const BorderSide(color: AppColors.field),
+                    minimumSize: const Size.fromHeight(52),
+                  ),
                   onPressed: () => _link('google.com'),
-                  icon: const Icon(Icons.g_mobiledata, size: 28),
-                  label: const Text('Googleで連携'),
+                  icon: const CircleAvatar(
+                    radius: 11,
+                    backgroundColor: AppColors.iconBg,
+                    child: Text('G', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: AppColors.ai)),
+                  ),
+                  label: const Text('Googleで連携', style: TextStyle(fontWeight: FontWeight.w700)),
                 ),
             ]),
           ),
-          _header('録音'),
+          _header('使い方'),
           AppCard(
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              const Text('録音の長さ（最大）'),
-              const SizedBox(height: 8),
-              SegmentedButton<int>(
-                segments: const [
-                  ButtonSegment(value: 30, label: Text('30秒')),
-                  ButtonSegment(value: 45, label: Text('45秒')),
-                  ButtonSegment(value: 60, label: Text('60秒')),
-                ],
-                selected: {s.recordSeconds},
-                onSelectionChanged: (v) => ref.read(settingsProvider.notifier).setRecordSeconds(v.first),
-              ),
-            ]),
-          ),
-          _header('通知'),
-          AppCard(
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-            child: SwitchListTile(
-              title: const Text('毎日お知らせする'),
-              subtitle: Text(s.notify ? '毎日 ${s.notifyTime.format(context)} に「日報を話しましょう」' : 'オフ'),
-              value: s.notify,
-              onChanged: _toggleNotify,
-            ),
-          ),
-          _header('書き出し'),
-          AppCard(
-            padding: const EdgeInsets.symmetric(vertical: 4),
+            padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 4),
             child: Column(children: [
-              ListTile(leading: const Icon(Icons.picture_as_pdf_outlined), title: const Text('日報をまとめて書き出す（PDF）'), onTap: () => _export(true)),
-              ListTile(leading: const Icon(Icons.table_chart_outlined), title: const Text('日報をまとめて書き出す（CSV）'), onTap: () => _export(false)),
+              _row('録音の長さ', Text('${s.recordSeconds}秒', style: numberStyle(15, color: AppColors.sub, weight: FontWeight.w600)), _pickSeconds),
+              const Divider(color: AppColors.line, height: 1),
+              Semantics(
+                toggled: notifyOn,
+                child: _row(
+                  '日報ができたら通知',
+                  Text(notifyOn ? 'オン' : 'オフ', style: TextStyle(color: notifyOn ? AppColors.ok : AppColors.sub, fontWeight: FontWeight.w700)),
+                  _toggleNotify,
+                ),
+              ),
             ]),
           ),
           _header('データ'),
           AppCard(
-            padding: const EdgeInsets.symmetric(vertical: 4),
-            child: ListTile(
-              leading: const Icon(Icons.delete_forever_outlined, color: AppColors.danger),
-              title: const Text('すべての日報とデータを削除', style: TextStyle(color: AppColors.danger)),
-              onTap: _deleteAll,
-            ),
-          ),
-          _header('このアプリについて'),
-          AppCard(
-            padding: const EdgeInsets.symmetric(vertical: 4),
+            padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 4),
             child: Column(children: [
-              for (final (k, label) in [(TermsKind.terms, '利用規約'), (TermsKind.privacy, 'プライバシーポリシー')])
-                ListTile(
-                  title: Text(label),
-                  trailing: const Icon(Icons.chevron_right),
-                  onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => TermsScreen(kind: k))),
-                ),
+              _row('日報をまとめて書き出す（PDF・CSV）', const Icon(Icons.chevron_right, color: AppColors.sub), _pickExport),
+              const Divider(color: AppColors.line, height: 1),
+              _row('すべての日報とデータを削除', null, _deleteAll, color: AppColors.danger, bold: true),
             ]),
           ),
+          const SizedBox(height: 40),
+          Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+            for (final (k, label) in [(TermsKind.terms, '利用規約'), (TermsKind.privacy, 'プライバシーポリシー')])
+              TextButton(
+                onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => TermsScreen(kind: k))),
+                child: Text(label, style: const TextStyle(fontSize: 13, decoration: TextDecoration.underline, decorationColor: AppColors.ai)),
+              ),
+          ]),
           if (_busy) const Padding(padding: EdgeInsets.all(16), child: Center(child: CircularProgressIndicator())),
         ]),
       ),
     );
   }
 
+  Widget _row(String label, Widget? trailing, VoidCallback onTap, {Color color = AppColors.text, bool bold = false}) => InkWell(
+        onTap: onTap,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 52),
+          child: Row(children: [
+            Expanded(child: Text(label, style: TextStyle(fontSize: 15, color: color, fontWeight: bold ? FontWeight.w700 : FontWeight.w400))),
+            ?trailing,
+          ]),
+        ),
+      );
+
   Widget _header(String t) => Padding(
         padding: const EdgeInsets.fromLTRB(4, 20, 4, 8),
-        child: Text(t, style: const TextStyle(color: AppColors.sub, fontWeight: FontWeight.w700)),
+        child: Text(t, style: const TextStyle(color: AppColors.sub, fontSize: 13, fontWeight: FontWeight.w700)),
       );
 }

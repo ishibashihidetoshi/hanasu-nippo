@@ -10,6 +10,19 @@ Parameters:
     Type: String
     Default: /hanasu-nippo/claude-api-key
     Description: Claude の APIキーを置いた SSM パラメータ（SecureString）の名前
+  ClaudeModel:
+    Type: String
+    Default: claude-haiku-5-5
+    AllowedValues: [claude-haiku-5-5, claude-sonnet-5-5, claude-opus-5-5]
+    Description: 日報の整理に使う Claude のモデル（費用と品質の比較は api/scripts/compare_models.py）
+  FcmKeyParam:
+    Type: String
+    Default: /hanasu-nippo/fcm-service-account
+    Description: 通知（FCM）を送るための Firebase サービスアカウント JSON を置いた SSM パラメータ（SecureString）の名前
+  DailyLimit:
+    Type: Number
+    Default: 10
+    Description: 1人が1日に日報を作れる回数（費用を守るため）
 
 Resources:
   AudioBucket:
@@ -39,6 +52,29 @@ Resources:
       PointInTimeRecoverySpecification:
         PointInTimeRecoveryEnabled: true
 
+  UsageTable:  # 1人1日の利用回数。数日で自動的に消える
+    Type: AWS::DynamoDB::Table
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - { AttributeName: user_id, AttributeType: S }
+        - { AttributeName: day, AttributeType: S }
+      KeySchema:
+        - { AttributeName: user_id, KeyType: HASH }
+        - { AttributeName: day, KeyType: RANGE }
+      TimeToLiveSpecification:
+        AttributeName: expires_at
+        Enabled: true
+
+  DevicesTable:  # 「日報ができたら通知」をオンにした端末の FCM トークン
+    Type: AWS::DynamoDB::Table
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - { AttributeName: user_id, AttributeType: S }
+      KeySchema:
+        - { AttributeName: user_id, KeyType: HASH }
+
   ApiFunction:
     Type: AWS::Serverless::Function
     Properties:
@@ -54,9 +90,15 @@ Resources:
           REPORTS_TABLE: !Ref ReportsTable
           FIREBASE_PROJECT_ID: !Ref FirebaseProjectId
           CLAUDE_API_KEY_PARAM: !Ref ClaudeApiKeyParam
+          CLAUDE_MODEL: !Ref ClaudeModel
+          USAGE_TABLE: !Ref UsageTable
+          DEVICES_TABLE: !Ref DevicesTable
+          DAILY_LIMIT: !Ref DailyLimit
       Policies:
         - S3CrudPolicy: { BucketName: !Ref AudioBucket }  # Transcribe は呼び出し元の権限で読み書きする
         - DynamoDBCrudPolicy: { TableName: !Ref ReportsTable }
+        - DynamoDBCrudPolicy: { TableName: !Ref UsageTable }
+        - DynamoDBCrudPolicy: { TableName: !Ref DevicesTable }
         - Statement:
             - Effect: Allow  # SecureString は AWS 管理キー（aws/ssm）なので kms の許可は不要
               Action: ssm:GetParameter
@@ -85,15 +127,21 @@ Resources:
           AUDIO_BUCKET: !Ref AudioBucket
           REPORTS_TABLE: !Ref ReportsTable
           CLAUDE_API_KEY_PARAM: !Ref ClaudeApiKeyParam
+          CLAUDE_MODEL: !Ref ClaudeModel
+          DEVICES_TABLE: !Ref DevicesTable
+          FCM_KEY_PARAM: !Ref FcmKeyParam
           CLAUDE_TIMEOUT: "120"
           CLAUDE_MAX_RETRIES: "2"
       Policies:
         - S3ReadPolicy: { BucketName: !Ref AudioBucket }
         - DynamoDBCrudPolicy: { TableName: !Ref ReportsTable }
+        - DynamoDBCrudPolicy: { TableName: !Ref DevicesTable }
         - Statement:
             - Effect: Allow
               Action: ssm:GetParameter
-              Resource: !Sub arn:aws:ssm:${AWS::Region}:${AWS::AccountId}:parameter${ClaudeApiKeyParam}
+              Resource:
+                - !Sub arn:aws:ssm:${AWS::Region}:${AWS::AccountId}:parameter${ClaudeApiKeyParam}
+                - !Sub arn:aws:ssm:${AWS::Region}:${AWS::AccountId}:parameter${FcmKeyParam}
             - Effect: Allow
               Action: transcribe:GetTranscriptionJob
               Resource: "*"

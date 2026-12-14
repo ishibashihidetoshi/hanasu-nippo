@@ -5,11 +5,12 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:hanasu_nippo/api.dart';
 import 'package:hanasu_nippo/models.dart';
 import 'package:hanasu_nippo/providers.dart';
-import 'package:hanasu_nippo/screens/home_screen.dart' show isoDate;
+import 'package:hanasu_nippo/screens/home_screen.dart';
 import 'package:hanasu_nippo/screens/processing_screen.dart';
 import 'package:hanasu_nippo/screens/report_list_screen.dart';
 import 'package:hanasu_nippo/screens/report_screen.dart';
 import 'package:hanasu_nippo/screens/saved_screen.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 final today = isoDate(DateTime.now());
 
@@ -28,7 +29,8 @@ SavedReport saved(String id, Report? r, {JobStatus status = JobStatus.completed}
     SavedReport(id: id, createdAt: '${today}T18:00:00+09:00', status: status, report: r, transcript: '今日は、手術を3件…');
 
 class FakeApi extends ApiClient {
-  FakeApi({this.reports = const [], this.statuses = const []}) : super(() async => 'fake-token');
+  FakeApi({this.reports = const [], this.statuses = const [], this.used = 0}) : super(() async => 'fake-token');
+  final int used;
   final List<SavedReport> reports;
   final List<SavedReport> statuses; // getTranscription が順に返すもの
   final updated = <String, Report>{};
@@ -37,18 +39,37 @@ class FakeApi extends ApiClient {
   @override
   Future<List<SavedReport>> listReports() async => reports;
   @override
+  Future<Usage> getUsage() async => Usage(used: used, limit: 10);
+  @override
   Future<void> updateReport(String reportId, Report report) async => updated[reportId] = report;
   @override
   Future<SavedReport> getTranscription(String reportId) async => statuses[(_i++).clamp(0, statuses.length - 1)];
 }
 
+late SharedPreferences prefs;
+
 Widget wrap(Widget child, FakeApi api) => ProviderScope(
-      overrides: [apiProvider.overrideWithValue(api)],
+      overrides: [apiProvider.overrideWithValue(api), prefsProvider.overrideWithValue(prefs)],
       child: MaterialApp(home: child),
     );
 
+const jobId = 'hanasu-12345678-1234-1234-1234-123456789abc';
+
 void main() {
+  // iPhone くらいの縦長の画面で確かめる
+  Future<void> phone(WidgetTester t) async {
+    t.view.physicalSize = const Size(390, 1400);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.reset);
+  }
+
+  setUp(() async {
+    SharedPreferences.setMockInitialValues({});
+    prefs = await SharedPreferences.getInstance();
+  });
+
   testWidgets('一覧：今月の合計を出し、「¥0」と「売上の記録なし」と「処理中」を文字で分けて表示する', (tester) async {
+    await phone(tester);
     await tester.pumpWidget(wrap(
       const ReportListScreen(),
       FakeApi(reports: [
@@ -60,33 +81,34 @@ void main() {
     ));
     await tester.pumpAndSettle();
 
-    expect(find.text('¥21,000'), findsNWidgets(2)); // 今月の売上と、1件目
-    expect(find.text('¥0'), findsOneWidget);
+    expect(find.text('¥21,000'), findsOneWidget); // 今月の売上
+    expect(find.text('¥21,000・3件', findRichText: true), findsOneWidget); // 1件目
+    expect(find.text('¥0・0件', findRichText: true), findsOneWidget); // 0円の日は「¥0」と出す
     expect(find.text('売上の記録なし'), findsOneWidget);
     expect(find.textContaining('売上の記録がない日が1日'), findsOneWidget);
     expect(find.text('処理中'), findsOneWidget);
   });
 
   testWidgets('確認・修正：聞き間違いの補正を表示し、直した内容とメモを保存して完了画面へ進む', (tester) async {
+    await phone(tester);
     final api = FakeApi();
     await tester.pumpWidget(wrap(ReportScreen(saved: saved('r1', report()), isNew: true), api));
 
-    expect(find.text('聞き間違いを補正しました'), findsOneWidget);
-    expect(find.text('「手術」→「施術」'), findsOneWidget);
+    expect(find.text('聞き間違いを1か所補正（「手術」→「施術」）'), findsOneWidget);
 
     // 売上を空欄にする → 0円ではなく「記録なし」として保存される
-    final salesRow = find.ancestor(of: find.text('売上と件数'), matching: find.byType(Row)).first;
-    await tester.ensureVisible(salesRow);
-    await tester.tap(find.descendant(of: salesRow, matching: find.text('直す')));
+    await tester.ensureVisible(find.byTooltip('売上を直す'));
+    await tester.tap(find.byTooltip('売上を直す'));
     await tester.pump();
+    expect(find.text('決定'), findsOneWidget);
     await tester.enterText(find.widgetWithText(TextField, '売上（円）'), '');
     await tester.tap(find.text('決定'));
     await tester.pump();
     expect(find.text('売上の記録なし'), findsOneWidget);
     expect(find.text('3件'), findsOneWidget); // 件数はそのまま
 
+    await tester.ensureVisible(find.byType(TextField).last);
     await tester.enterText(find.byType(TextField).last, '次回は肩甲骨まわり');
-    await tester.ensureVisible(find.text('この内容で保存する'));
     await tester.tap(find.text('この内容で保存する'));
     await tester.pumpAndSettle();
 
@@ -100,26 +122,41 @@ void main() {
   });
 
   testWidgets('処理中：受付番号と3つの段階を文字で示し、できたら確認画面へ進む', (tester) async {
+    await phone(tester);
     final api = FakeApi(statuses: [
-      saved('hanasu-1', null, status: JobStatus.inProgress),
-      saved('hanasu-1', null, status: JobStatus.organizing),
-      saved('hanasu-1', report()),
+      saved(jobId, null, status: JobStatus.inProgress),
+      saved(jobId, null, status: JobStatus.organizing),
+      saved(jobId, report()),
     ]);
-    await tester.pumpWidget(wrap(const ProcessingScreen(reportId: 'hanasu-1'), api));
+    await tester.pumpWidget(wrap(const ProcessingScreen(reportId: jobId), api));
     await tester.pump();
 
-    expect(find.text('hanasu-1'), findsOneWidget);
-    expect(find.text('画面を閉じても大丈夫です。できあがった日報は「日報」のタブに届きます。'), findsOneWidget);
+    expect(find.text(receiptNoOf(jobId)), findsOneWidget); // 4桁の受付番号
+    expect(receiptNoOf(jobId), hasLength(4));
+    expect(find.text('画面を閉じても大丈夫です。\nできあがった日報は「日報」タブに届きます。'), findsOneWidget);
+    expect(find.text('できあがるまでお待ちください'), findsOneWidget);
+
+    await tester.pump(pollInterval);
+    await tester.pump();
+    expect(find.text('処理中'), findsOneWidget); // 文字にする
+    await tester.pump(pollInterval);
+    await tester.pump();
+    expect(find.text('完了'), findsNWidgets(2)); // 送る・文字にする が完了、整理が処理中
 
     await tester.pump(pollInterval);
     await tester.pump();
-    expect(find.text('進行中'), findsOneWidget); // 文字にする
-    await tester.pump(pollInterval);
-    await tester.pump();
-    expect(find.text('完了'), findsNWidgets(2)); // 送る・文字にする が完了、整理が進行中
-
-    await tester.pump(pollInterval);
+    await tester.tap(find.text('できあがりを見る'));
     await tester.pumpAndSettle();
     expect(find.byType(ReportScreen), findsOneWidget);
+  });
+
+  testWidgets('話す：1日の上限に達したら「今日の上限に達しました」と出し、録音を始めない', (tester) async {
+    await phone(tester);
+    await tester.pumpWidget(wrap(const HomeScreen(), FakeApi(used: 10)));
+    await tester.pumpAndSettle();
+    expect(find.text('今日の上限に達しました'), findsOneWidget);
+    await tester.tap(find.bySemanticsLabel('今日の上限に達しました'));
+    await tester.pumpAndSettle();
+    expect(find.byType(HomeScreen), findsOneWidget); // 録音画面へ進まない
   });
 }

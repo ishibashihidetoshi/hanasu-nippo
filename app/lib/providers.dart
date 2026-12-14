@@ -1,5 +1,4 @@
 import 'package:firebase_auth/firebase_auth.dart';
-import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -16,35 +15,34 @@ final apiProvider = Provider<ApiClient>(
 /// 自分の日報（処理中・失敗も含む）。保存や削除のあとは ref.invalidate して取り直す。
 final reportsProvider = FutureProvider.autoDispose<List<SavedReport>>((ref) => ref.watch(apiProvider).listReports());
 
+/// 今日あと何回作れるか。日報を作ったあとは ref.invalidate する
+final usageProvider = FutureProvider.autoDispose<Usage>((ref) => ref.watch(apiProvider).getUsage());
+
+/// 下のタブ（0: 話す、1: 日報）。処理中の画面から「一覧へ戻る」で切り替えるため
+final tabProvider = StateProvider<int>((ref) => 0);
+
 /// main() で読み込んで差し込む（テストでは偽の値を差し込む）
 final prefsProvider = Provider<SharedPreferences>((ref) => throw UnimplementedError());
 
 class AppSettings {
-  const AppSettings({required this.recordSeconds, required this.notify, required this.notifyTime});
+  const AppSettings({required this.recordSeconds, required this.notifyDone});
   final int recordSeconds; // 録音の長さ（最大）
-  final bool notify; // 毎日のお知らせ
-  final TimeOfDay notifyTime;
+  final bool? notifyDone; // 日報ができたら通知。null はまだ聞いていない
 }
 
 class SettingsController extends Notifier<AppSettings> {
   SharedPreferences get _p => ref.read(prefsProvider);
 
   @override
-  AppSettings build() => AppSettings(
-        recordSeconds: _p.getInt('recordSeconds') ?? 60,
-        notify: _p.getBool('notify') ?? false,
-        notifyTime: TimeOfDay(hour: _p.getInt('notifyHour') ?? 18, minute: _p.getInt('notifyMinute') ?? 0),
-      );
+  AppSettings build() => AppSettings(recordSeconds: _p.getInt('recordSeconds') ?? 60, notifyDone: _p.getBool('notifyDone'));
 
   Future<void> setRecordSeconds(int s) async {
     await _p.setInt('recordSeconds', s);
     state = build();
   }
 
-  Future<void> setNotify(bool on, TimeOfDay time) async {
-    await _p.setBool('notify', on);
-    await _p.setInt('notifyHour', time.hour);
-    await _p.setInt('notifyMinute', time.minute);
+  Future<void> setNotifyDone(bool on) async {
+    await _p.setBool('notifyDone', on);
     state = build();
   }
 }
