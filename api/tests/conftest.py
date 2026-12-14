@@ -22,6 +22,7 @@ def fake_env(monkeypatch):
         return ids
 
     monkeypatch.setattr(store, "delete_all", delete_all)
+    monkeypatch.setattr(store, "delete", lambda u, r: db.pop((u, r), None))
     app.dependency_overrides[current_uid] = lambda: "user-a"
     yield db
     app.dependency_overrides.clear()

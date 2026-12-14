@@ -172,7 +172,19 @@ def test_delete_me_removes_only_my_reports(monkeypatch, fake_env):
     _start(monkeypatch)
     fake_env[("user-b", "hanasu-other")] = {"user_id": "user-b", "report_id": "hanasu-other"}
     seen = {}
-    monkeypatch.setattr(transcribe, "delete_user_files", lambda bucket, uid, ids: seen.update(uid=uid, ids=ids))
+    monkeypatch.setattr(transcribe, "delete_user_files", lambda bucket, uid, ids, **kw: seen.update(uid=uid, ids=ids))
     assert client.delete("/me").status_code == 204
     assert seen == {"uid": "user-a", "ids": [JOB]}
     assert list(fake_env) == [("user-b", "hanasu-other")]
+
+
+def test_delete_one_report_removes_its_audio(monkeypatch, fake_env):
+    _start(monkeypatch)
+    seen = {}
+    monkeypatch.setattr(transcribe, "delete_user_files", lambda bucket, uid, ids, audio_keys: seen.update(ids=ids, audio=audio_keys))
+    app.dependency_overrides[current_uid] = lambda: "user-b"
+    assert client.delete(f"/reports/{JOB}").status_code == 404  # 他人は消せない
+    app.dependency_overrides[current_uid] = lambda: "user-a"
+    assert client.delete(f"/reports/{JOB}").status_code == 204
+    assert seen == {"ids": [JOB], "audio": [KEY_A]}
+    assert fake_env == {}

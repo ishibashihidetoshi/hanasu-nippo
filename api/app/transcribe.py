@@ -38,12 +38,13 @@ def get_text(bucket: str, job_name: str, client=None, s3=None) -> tuple[str, str
     return status, result["results"]["transcripts"][0]["transcript"]
 
 
-def delete_user_files(bucket: str, user_id: str, job_names: list[str], client=None, s3=None) -> None:
-    """本人の音声・文字起こし・Transcribe のジョブ記録を消す。"""
+def delete_user_files(bucket: str, user_id: str, job_names: list[str], client=None, s3=None, audio_keys: list[str] | None = None) -> None:
+    """本人の音声・文字起こし・Transcribe のジョブ記録を消す。audio_keys を渡さなければ本人の音声をすべて消す。"""
     s3 = s3 or boto3.client("s3")
     client = client or boto3.client("transcribe")
-    keys = [o["Key"] for page in s3.get_paginator("list_objects_v2").paginate(Bucket=bucket, Prefix=f"audio/{user_id}/") for o in page.get("Contents", [])]
-    keys += [f"transcripts/{j}.json" for j in job_names]
+    if audio_keys is None:
+        audio_keys = [o["Key"] for page in s3.get_paginator("list_objects_v2").paginate(Bucket=bucket, Prefix=f"audio/{user_id}/") for o in page.get("Contents", [])]
+    keys = audio_keys + [f"transcripts/{j}.json" for j in job_names]
     for i in range(0, len(keys), 1000):  # 1回に消せるのは1000件まで
         s3.delete_objects(Bucket=bucket, Delete={"Objects": [{"Key": k} for k in keys[i : i + 1000]], "Quiet": True})
     for j in job_names:

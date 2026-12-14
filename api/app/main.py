@@ -75,7 +75,7 @@ def start_transcription(req: TranscriptionRequest, uid: str = Depends(current_ui
     if not req.audio_key.startswith(f"audio/{uid}/"):
         raise HTTPException(status_code=403, detail="自分の音声だけを文字起こしできます")
     report_id = transcribe.start_job(_bucket(), req.audio_key)
-    store.put({"user_id": uid, "report_id": report_id, "status": "IN_PROGRESS", "created_at": datetime.now(ZoneInfo("Asia/Tokyo")).isoformat()})
+    store.put({"user_id": uid, "report_id": report_id, "status": "IN_PROGRESS", "audio_key": req.audio_key, "created_at": datetime.now(ZoneInfo("Asia/Tokyo")).isoformat()})
     return TranscriptionStatus(report_id=report_id, status="IN_PROGRESS")
 
 
@@ -128,6 +128,14 @@ def update_report(body: ReportEdit, report_id: str = Path(pattern=REPORT_ID), ui
     item = {**item, "report": report.model_dump(mode="json")}
     store.put(item)
     return _saved(item)
+
+
+@app.delete("/reports/{report_id}", status_code=204)
+def delete_report(report_id: str = Path(pattern=REPORT_ID), uid: str = Depends(current_uid)) -> None:
+    """1件の日報と、その音声・文字起こしを消す（「話し直す」とき）。"""
+    item = _owned(uid, report_id)
+    store.delete(uid, report_id)
+    transcribe.delete_user_files(_bucket(), uid, [report_id], audio_keys=[item["audio_key"]] if "audio_key" in item else [])
 
 
 @app.delete("/me", status_code=204)

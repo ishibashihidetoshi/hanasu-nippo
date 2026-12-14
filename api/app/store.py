@@ -30,3 +30,7 @@ def delete_all(user_id: str) -> list[str]:
         for rid in ids:
             batch.delete_item(Key={"user_id": user_id, "report_id": rid})
     return ids
+
+
+def delete(user_id: str, report_id: str) -> None:
+    _table().delete_item(Key={"user_id": user_id, "report_id": report_id})
