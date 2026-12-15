@@ -36,3 +36,6 @@ app/lib/firebase_options.dart
 app/ios/firebase_app_id_file.json
 app/firebase.json
 api/compare_results.json
+
+# Firebase CLI のキャッシュ
+.firebase/
