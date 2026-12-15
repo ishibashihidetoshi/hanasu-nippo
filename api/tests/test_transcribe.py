@@ -103,7 +103,9 @@ def test_full_flow_then_list_and_edit(monkeypatch):
     assert first["report"]["corrections"] == [{"heard": "手術", "corrected": "施術"}]
 
     assert _finish_job(monkeypatch) == []  # 同じ通知が2回来ても Claude は1回だけ
-    assert db_devices["sent"] == [("user-a", "日報ができました", BODY.title, JOB)]  # スマホへの通知も1回だけ
+    # スマホへの通知も1回だけ。ロック画面に出るので、日報の中身は入れない
+    assert db_devices["sent"] == [("user-a", "日報ができました", "タップして確認しましょう", JOB)]
+    assert all(BODY.title not in str(x) for x in db_devices["sent"][0])
 
     edited = BODY.model_dump() | {"title": "直したタイトル", "memo": "自分だけのメモ"}
     assert client.put(f"/reports/{JOB}", json=edited).status_code == 200

@@ -1,3 +1,16 @@
 // 実物は `flutterfire configure --project=<自分のFirebaseプロジェクトID>` で生成される（コミットしない）。
 // 生成されると lib/firebase_options.dart、android/app/google-services.json、
 // ios/Runner/GoogleService-Info.plist ができる。
+//
+// このファイルをそのまま lib/firebase_options.dart にコピーすると、ビルドとテストだけは通る（CI で使う）。
+// 値は仮のものなので、Firebase にはつながらない。
+import 'package:firebase_core/firebase_core.dart' show FirebaseOptions;
+
+class DefaultFirebaseOptions {
+  static FirebaseOptions get currentPlatform => const FirebaseOptions(
+        apiKey: 'placeholder',
+        appId: 'placeholder',
+        messagingSenderId: 'placeholder',
+        projectId: 'placeholder',
+      );
+}

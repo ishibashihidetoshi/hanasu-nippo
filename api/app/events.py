@@ -18,6 +18,10 @@ def _user_id(job: dict) -> str:
     return job["Media"]["MediaFileUri"].split("/")[4]
 
 
+# 通知はロック画面に出るので、日報の中身（タイトルなど）は入れない。失敗の文も決まった文だけ
+DONE_TITLE, DONE_BODY = "日報ができました", "タップして確認しましょう"
+
+
 def _failed(item: dict, error: str, **extra) -> None:
     store.put({**item, **extra, "status": "FAILED", "error": error})
     push.notify(item["user_id"], "日報を作れませんでした", error, item["report_id"])
@@ -45,7 +49,7 @@ def handle(job_name: str, client=None) -> None:
         raise  # Lambda の失敗として記録し、ログで原因を追えるようにする
     report = Report(date=today, **body.model_dump())
     store.put({**item, "status": "COMPLETED", "transcript": text, "report": report.model_dump(mode="json")})
-    push.notify(item["user_id"], "日報ができました", report.title, job_name)
+    push.notify(item["user_id"], DONE_TITLE, DONE_BODY, job_name)
 
 
 def handler(event, context):
