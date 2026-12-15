@@ -27,6 +27,7 @@ class App extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) => MaterialApp(
         title: '話すだけ日報',
+        debugShowCheckedModeBanner: false,
         theme: appTheme(),
         locale: const Locale('ja'),
         supportedLocales: const [Locale('ja')],

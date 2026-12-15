@@ -1,28 +1,29 @@
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 
-import '../auth_service.dart';
+import '../providers.dart';
 import '../theme.dart';
 import 'terms_screen.dart';
 
 /// 1. はじめる：ログイン画面は出さず、規約に同意して「はじめる」で匿名ログインする。
 /// 引き継ぎ（連携・以前の日報）は、このあとの始め方ガイド2枚目と設定から。
-class WelcomeScreen extends StatefulWidget {
+class WelcomeScreen extends ConsumerStatefulWidget {
   const WelcomeScreen({super.key});
 
   @override
-  State<WelcomeScreen> createState() => _WelcomeScreenState();
+  ConsumerState<WelcomeScreen> createState() => _WelcomeScreenState();
 }
 
-class _WelcomeScreenState extends State<WelcomeScreen> {
+class _WelcomeScreenState extends ConsumerState<WelcomeScreen> {
   var _agreed = false;
   var _busy = false;
 
   Future<void> _start() async {
     setState(() => _busy = true);
     try {
-      await AuthService.startAnonymously();
+      await ref.read(startAnonymouslyProvider)();
     } on FirebaseAuthException catch (e) {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('はじめられませんでした：${e.message}')));
     } finally {

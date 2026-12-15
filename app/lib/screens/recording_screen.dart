@@ -19,7 +19,7 @@ class RecordingScreen extends ConsumerStatefulWidget {
 }
 
 class _RecordingScreenState extends ConsumerState<RecordingScreen> {
-  final _recorder = AudioRecorder();
+  late final _recorder = ref.read(recorderProvider)();
   Timer? _timer;
   StreamSubscription<Amplitude>? _amp;
   var _seconds = 0;

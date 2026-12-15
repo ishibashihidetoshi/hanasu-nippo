@@ -11,7 +11,15 @@
 | --- | --- | --- | --- |
 | ![はじめる](docs/images/welcome.png) | ![録音中](docs/images/recording.png) | ![日報の確認と修正](docs/images/report.png) | ![一覧](docs/images/list.png) |
 
-<!-- 画像は docs/images/ に置く（ファイル名は上のとおり） -->
+**デモ動画（約60秒）**：[docs/demo.mp4](docs/demo.mp4)　はじめる → 始め方ガイド → 録音 → 処理中 → 日報の確認と修正 → 保存・共有 → 一覧 → 通知
+
+画像と動画は、iOS シミュレータで撮影用のテスト（`app/integration_test/`）を動かして自動で作っています。AWS・Claude・Firebase は偽物に差し替え、データはすべて架空です。
+
+```bash
+cd app
+flutter drive --driver=test_driver/integration_test.dart --target=integration_test/screenshots_test.dart -d <シミュレータ>
+bash integration_test/record_demo.sh <シミュレータの UDID>
+```
 
 ## 構成
 

@@ -1,8 +1,10 @@
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:record/record.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'api.dart';
+import 'auth_service.dart';
 import 'models.dart';
 import 'push.dart';
 
@@ -34,6 +36,10 @@ Future<void> reloadForSignedInUser(WidgetRef ref) async {
   ref.invalidate(usageProvider);
   if (ref.read(settingsProvider).notifyDone == true) await PushNotice.enable(ref.read(apiProvider));
 }
+
+/// 匿名で始める処理と録音機。撮影用のテスト（integration_test）で偽物に差し替える
+final startAnonymouslyProvider = Provider<Future<void> Function()>((ref) => AuthService.startAnonymously);
+final recorderProvider = Provider<AudioRecorder Function()>((ref) => AudioRecorder.new);
 
 /// 始め方ガイドを閉じたあと、録音画面をすぐ開くか
 final openRecorderProvider = StateProvider<bool>((ref) => false);

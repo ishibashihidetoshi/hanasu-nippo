@@ -1,0 +1,5 @@
+{
+  "Simulator Target Bundle": "com.bassy.hanasunippo",
+  "gcm.message_id": "demo-1",
+  "aps": { "alert": { "title": "日報ができました", "body": "タップして確認しましょう" }, "sound": "default" }
+}
