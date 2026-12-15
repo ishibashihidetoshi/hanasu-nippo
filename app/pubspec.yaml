@@ -47,6 +47,7 @@ dependencies:
   flutter_localizations:
     sdk: flutter
   firebase_messaging: ^17.0.1
+  flutter_svg: ^2.3.4
 
 dev_dependencies:
   flutter_test:
@@ -58,6 +59,7 @@ dev_dependencies:
   # package. See that file for information about deactivating specific lint
   # rules and activating additional ones.
   flutter_lints: ^6.0.0
+  flutter_launcher_icons: ^0.14.4
 
 # For information on the generic Dart part of this file, see the
 # following page: https://dart.dev/tools/pub/pubspec
@@ -82,6 +84,8 @@ flutter:
   # included with your application, so that you can use the icons in
   # the material Icons class.
   uses-material-design: true
+  assets:
+    - assets/icon/mark.svg
 
   # To add assets to your application, add an assets section, like this:
   # assets:
@@ -119,3 +123,12 @@ flutter:
 dependency_overrides:
   # pdf が使う image の新しい版（4.6以降）は、今の Flutter で入る archive 4.0.9 と合わないため固定
   image: 4.5.4
+
+# アプリアイコン（dart run flutter_launcher_icons で iOS / Android に書き出す）
+flutter_launcher_icons:
+  image_path: assets/icon/icon.png
+  ios: true
+  remove_alpha_ios: true
+  android: true
+  adaptive_icon_background: "#0F2F4D"
+  adaptive_icon_foreground: assets/icon/icon_foreground.png

@@ -51,8 +51,11 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               ],
             ),
           );
-          if (ok == true) await AuthService.signIn(providerId);
-          ref.invalidate(reportsProvider);
+          if (ok != true) return;
+          // 連携は link、以前のアカウントへの切り替えは sign in
+          final isNew = await AuthService.signIn(providerId);
+          await reloadForSignedInUser(ref);
+          if (mounted) _say(isNew ? 'このアカウントには以前の日報がありませんでした' : '以前の日報を読み込みました');
         }
       });
 

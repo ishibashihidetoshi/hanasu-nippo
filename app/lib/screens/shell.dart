@@ -9,6 +9,7 @@ import '../push.dart';
 import '../theme.dart';
 
 import 'home_screen.dart';
+import 'recording_screen.dart';
 import 'report_list_screen.dart';
 
 /// 下のタブ「話す / 日報」
@@ -38,6 +39,13 @@ class _ShellState extends ConsumerState<Shell> {
     _subs.add(PushNotice.tokenRefresh.listen((t) {
       if (ref.read(settingsProvider).notifyDone == true) ref.read(apiProvider).setPush(t, enabled: true).ignore();
     }));
+    // 始め方ガイドの「さっそく話してみる」から来たら、録音画面を開く
+    if (ref.read(openRecorderProvider)) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        ref.read(openRecorderProvider.notifier).state = false;
+        Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const RecordingScreen()));
+      });
+    }
   }
 
   @override

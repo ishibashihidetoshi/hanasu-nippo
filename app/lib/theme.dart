@@ -10,6 +10,7 @@ abstract final class AppColors {
   static const caution = Color(0xFF8F5310);
   static const danger = Color(0xFFC0442C);
   static const gold = Color(0xFFFFC83D);
+  static const moon = Color(0xFFFFE7A6); // 三日月
   static const bg = Color(0xFFF4F6F8);
   // モックで使われている補助の色
   static const night = Color(0xFF0F2F4D); // 録音中の背景

@@ -5,11 +5,13 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:hanasu_nippo/api.dart';
 import 'package:hanasu_nippo/models.dart';
 import 'package:hanasu_nippo/providers.dart';
+import 'package:hanasu_nippo/screens/guide_screen.dart';
 import 'package:hanasu_nippo/screens/home_screen.dart';
 import 'package:hanasu_nippo/screens/processing_screen.dart';
 import 'package:hanasu_nippo/screens/report_list_screen.dart';
 import 'package:hanasu_nippo/screens/report_screen.dart';
 import 'package:hanasu_nippo/screens/saved_screen.dart';
+import 'package:hanasu_nippo/screens/welcome_screen.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 final today = isoDate(DateTime.now());
@@ -158,5 +160,33 @@ void main() {
     await tester.tap(find.bySemanticsLabel('今日の上限に達しました'));
     await tester.pumpAndSettle();
     expect(find.byType(HomeScreen), findsOneWidget); // 録音画面へ進まない
+  });
+
+  testWidgets('はじめる：同意にチェックするまで押せない', (tester) async {
+    await phone(tester);
+    await tester.pumpWidget(const MaterialApp(home: WelcomeScreen()));
+    FilledButton start() => tester.widget<FilledButton>(find.widgetWithText(FilledButton, 'はじめる'));
+    expect(start().onPressed, isNull);
+    expect(find.text('登録不要'), findsOneWidget);
+    await tester.tap(find.byType(Checkbox));
+    await tester.pump();
+    expect(start().onPressed, isNotNull);
+  });
+
+  testWidgets('始め方ガイド：2枚目まで進み、スキップで二度と出さない印をつける', (tester) async {
+    await phone(tester);
+    await tester.pumpWidget(ProviderScope(
+      overrides: [prefsProvider.overrideWithValue(prefs), authProvider.overrideWith((ref) => Stream.value(null))],
+      child: const MaterialApp(home: GuideScreen()),
+    ));
+    await tester.pumpAndSettle();
+    expect(find.text('話すだけで、日報ができます。'), findsOneWidget);
+    await tester.tap(find.text('次へ'));
+    await tester.pumpAndSettle();
+    expect(find.text('機種変更しても日報を残すには'), findsOneWidget);
+    expect(find.text('連携済みのアカウントでログイン'), findsOneWidget);
+    await tester.tap(find.text('スキップ'));
+    await tester.pumpAndSettle();
+    expect(prefs.getBool('guide_done'), isTrue);
   });
 }

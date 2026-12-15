@@ -27,8 +27,13 @@ abstract final class AuthService {
     }
   }
 
-  /// 連携済みのアカウントに切り替える（別の端末で使っていた日報を読み込むとき）
-  static Future<void> signIn(String providerId) => _auth.signInWithProvider(provider(providerId));
+  /// 連携済みのアカウントにサインインする（入れ直し・別の端末で、以前の日報を読み込むとき）。
+  /// link ではなく sign in：「はじめる」で作った匿名アカウントは日報が0件なので、そのまま置いていく。
+  /// そのアカウントが初めて使われた（以前の日報がなかった）ときは true を返す。
+  static Future<bool> signIn(String providerId) async {
+    final c = await _auth.signInWithProvider(provider(providerId));
+    return c.additionalUserInfo?.isNewUser ?? false;
+  }
 
   /// ログインのアカウント自体を消す。しばらくログインしていないと、もう一度本人確認を求められる。
   static Future<void> deleteAccount() async {

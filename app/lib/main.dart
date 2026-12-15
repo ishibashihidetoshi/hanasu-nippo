@@ -7,6 +7,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'firebase_options.dart';
 import 'providers.dart';
+import 'screens/guide_screen.dart';
 import 'screens/shell.dart';
 import 'screens/welcome_screen.dart';
 import 'theme.dart';
@@ -31,8 +32,12 @@ class App extends ConsumerWidget {
         supportedLocales: const [Locale('ja')],
         localizationsDelegates: GlobalMaterialLocalizations.delegates,
         home: ref.watch(authProvider).when(
-              // ログインしていなければ「はじめる」。匿名ログインでもログイン扱い
-              data: (user) => user == null ? const WelcomeScreen() : const Shell(),
+              // ログインしていなければ「はじめる」。匿名ログインでもログイン扱い。初回だけ始め方ガイド
+              data: (user) => user == null
+                  ? const WelcomeScreen()
+                  : ref.watch(settingsProvider.select((s) => s.guideDone))
+                      ? const Shell()
+                      : const GuideScreen(),
               loading: () => const Scaffold(body: Center(child: CircularProgressIndicator())),
               error: (e, _) => Scaffold(body: Center(child: Text('$e'))),
             ),
