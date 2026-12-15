@@ -34,7 +34,8 @@ class FakeTranscribe:
 class FakeS3:
     def get_object(self, Bucket, Key):
         assert Key == f"transcripts/{JOB}.json"
-        body = {"results": {"transcripts": [{"transcript": "今日は3件でした"}]}}
+        items = [{"start_time": "0.5", "end_time": "1.2"}, {"type": "punctuation"}, {"start_time": "40.0", "end_time": "41.6"}]
+        body = {"results": {"transcripts": [{"transcript": "今日は3件でした"}], "items": items}}
         return {"Body": io.BytesIO(json.dumps(body).encode())}
 
 
@@ -48,11 +49,11 @@ def test_start_job_uses_japanese_and_own_bucket():
 
 
 def test_get_text_in_progress_does_not_read_s3():
-    assert transcribe.get_text("b", JOB, client=FakeTranscribe("IN_PROGRESS"), s3=None) == ("IN_PROGRESS", None)
+    assert transcribe.get_text("b", JOB, client=FakeTranscribe("IN_PROGRESS"), s3=None) == ("IN_PROGRESS", None, 0)
 
 
 def test_get_text_completed():
-    assert transcribe.get_text("b", JOB, client=FakeTranscribe(), s3=FakeS3()) == ("COMPLETED", "今日は3件でした")
+    assert transcribe.get_text("b", JOB, client=FakeTranscribe(), s3=FakeS3()) == ("COMPLETED", "今日は3件でした", 42)  # 秒数は最後の発言の終わり
 
 
 client = TestClient(app)
@@ -83,7 +84,7 @@ class FakeJob:
 
 def _finish_job(monkeypatch, text="今日は3件でした", status="COMPLETED"):
     calls = []
-    monkeypatch.setattr(transcribe, "get_text", lambda bucket, job, client=None: (status, text))
+    monkeypatch.setattr(transcribe, "get_text", lambda bucket, job, client=None: (status, text, 40))
     monkeypatch.setattr(llm, "structure_report", lambda text, today: calls.append(1) or BODY)
     events.handle(JOB, client=FakeJob())
     return calls
@@ -242,3 +243,100 @@ def test_notify_sends_to_each_device_and_drops_dead_tokens(monkeypatch):
 def test_notify_never_breaks_report_making(monkeypatch):
     monkeypatch.setattr(push, "tokens", lambda u: (_ for _ in ()).throw(RuntimeError("DynamoDB down")))
     real_notify("user-a", "t", "b", JOB)  # 例外を外に出さない
+
+
+# ---- 続けて話す（付け足す）
+ADD_KEY = "audio/user-a/87654321-4321-4321-4321-cba987654321.m4a"
+
+
+def _completed(monkeypatch):
+    _start(monkeypatch)
+    _finish_job(monkeypatch)  # 最初の録音は40秒
+
+
+def _append(monkeypatch, seconds=30):
+    started = []
+    monkeypatch.setattr(transcribe, "start_job", lambda bucket, key, job_name=None: started.append(job_name) or job_name)
+    return client.post(f"/reports/{JOB}/append", json={"audio_key": ADD_KEY, "seconds": seconds}), started
+
+
+def _finish_append(monkeypatch, text="明日は10時から", seconds=30, llm_error=False):
+    def structure(t, today):
+        if llm_error:
+            raise RuntimeError("down")
+        return BODY.model_copy(update={"title": "付け足したあと"})
+
+    deleted = []
+    monkeypatch.setattr(transcribe, "get_text", lambda bucket, job, client=None: ("COMPLETED", text, seconds))
+    monkeypatch.setattr(transcribe, "delete_user_files", lambda bucket, uid, jobs, audio_keys=None: deleted.append((jobs, audio_keys)))
+    monkeypatch.setattr(llm, "structure_report", structure)
+    try:
+        events.handle(f"{JOB}-add1", client=FakeJob())
+    except RuntimeError:
+        pass
+    return deleted
+
+
+def test_append_counts_once_and_rebuilds_the_same_report(monkeypatch, fake_env):
+    _completed(monkeypatch)
+    client.put(f"/reports/{JOB}", json=BODY.model_dump() | {"memo": "自分だけのメモ"})
+    res, started = _append(monkeypatch)
+    assert (res.status_code, started) == (202, [f"{JOB}-add1"])
+    assert client.get("/usage").json()["used"] == 2  # 付け足しも1回に数える
+    assert client.get(f"/transcriptions/{JOB}").json()["status"] == "IN_PROGRESS"
+
+    _finish_append(monkeypatch)
+    d = client.get(f"/transcriptions/{JOB}").json()
+    assert (d["status"], d["report"]["title"], d["report"]["memo"]) == ("COMPLETED", "付け足したあと", "自分だけのメモ")
+    assert d["transcript"] == "今日は3件でした\n明日は10時から"
+    assert fake_env[("user-a", JOB)]["seconds"] == 70
+    # 消すときは、付け足した音声と文字起こしも一緒に消す
+    seen = {}
+    monkeypatch.setattr(transcribe, "delete_user_files", lambda bucket, uid, ids, audio_keys: seen.update(ids=ids, audio=audio_keys))
+    client.delete(f"/reports/{JOB}")
+    assert seen == {"ids": [JOB, f"{JOB}-add1"], "audio": [KEY_A, ADD_KEY]}
+
+
+def test_while_appending_edit_and_second_append_are_refused(monkeypatch):
+    _completed(monkeypatch)
+    assert _append(monkeypatch)[0].status_code == 202
+    res, started = _append(monkeypatch)  # 2回押し・別の端末から
+    assert (res.status_code, started) == (409, [])
+    assert client.put(f"/reports/{JOB}", json=BODY.model_dump()).status_code == 409
+    assert client.get("/usage").json()["used"] == 2  # 断った分は数えない
+
+
+def test_append_over_120_seconds_is_refused_before_counting(monkeypatch):
+    _completed(monkeypatch)
+    assert _append(monkeypatch, seconds=81)[0].status_code == 400
+    assert client.get("/usage").json()["used"] == 1
+
+
+def test_append_failure_keeps_old_report_and_refunds(monkeypatch):
+    for kwargs in [{"seconds": 120}, {"text": " "}, {"llm_error": True}]:  # 実際は長すぎた／聞き取れない／Claude の失敗
+        _completed(monkeypatch)
+        before = client.get(f"/transcriptions/{JOB}").json()["report"]
+        used = client.get("/usage").json()["used"]
+        _append(monkeypatch)
+        deleted = _finish_append(monkeypatch, **kwargs)
+        d = client.get(f"/transcriptions/{JOB}").json()
+        assert (d["status"], d["report"]) == ("COMPLETED", before)
+        assert "前の日報はそのまま" in d["error"]
+        assert deleted == [([f"{JOB}-add1"], [ADD_KEY])]  # 使わなかった音声は消す
+        assert client.get("/usage").json()["used"] == used  # 減らした回数を戻す
+        client.delete("/me")
+        db_devices["sent"].clear()
+
+
+def test_upload_form_limits_file_size(monkeypatch):
+    seen = {}
+
+    class S3:
+        def generate_presigned_post(self, bucket, key, Fields, Conditions, ExpiresIn):
+            seen.update(conditions=Conditions)
+            return {"url": "https://b.s3.example/", "fields": {"key": key}}
+
+    monkeypatch.setattr("app.main.boto3.client", lambda *a, **k: S3())
+    res = client.post("/uploads").json()
+    assert res["audio_key"].startswith("audio/user-a/") and res["fields"]["key"] == res["audio_key"]
+    assert ["content-length-range", 1, 4_000_000] in seen["conditions"]

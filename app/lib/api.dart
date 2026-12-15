@@ -41,20 +41,24 @@ class ApiClient {
   }
 
   /// 録音ファイルを S3 に直接アップロードし、その場所（audio_key）を返す。
+  /// サーバーが署名したフォームで送る（大きさの上限はフォームに入っていて、S3 が確かめる）。
   Future<String> uploadAudio(File file) async {
     final up = await _send('POST', '/uploads') as Map<String, dynamic>;
-    final res = await _http.put(
-      Uri.parse(up['upload_url'] as String),
-      headers: {'Content-Type': 'audio/mp4'},
-      body: await file.readAsBytes(),
-    );
-    if (res.statusCode != 200) throw ApiException(res.statusCode, '音声を送れませんでした');
+    final req = http.MultipartRequest('POST', Uri.parse(up['upload_url'] as String))
+      ..fields.addAll(Map<String, String>.from(up['fields'] as Map))
+      ..files.add(await http.MultipartFile.fromPath('file', file.path)); // file は最後に置く（S3 の決まり）
+    final res = await _http.send(req);
+    if (res.statusCode >= 300) throw ApiException(res.statusCode, '音声を送れませんでした');
     return up['audio_key'] as String;
   }
 
   /// 文字起こしを始め、受付番号を返す。
   Future<String> startTranscription(String audioKey) async =>
       (await _send('POST', '/transcriptions', {'audio_key': audioKey}) as Map)['report_id'] as String;
+
+  /// 同じ日報に話を付け足す（1回に数える）。終わるまで日報は「処理中」になる
+  Future<void> appendAudio(String reportId, String audioKey, int seconds) =>
+      _send('POST', '/reports/$reportId/append', {'audio_key': audioKey, 'seconds': seconds});
 
   Future<SavedReport> getTranscription(String reportId) async =>
       SavedReport.fromJson(await _send('GET', '/transcriptions/$reportId') as Map<String, dynamic>);

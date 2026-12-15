@@ -33,7 +33,7 @@ void main() {
 
     // 3. 録音中
     await wait(tester, 16000);
-    await tester.tap(find.bySemanticsLabel('録音を止めて日報にする'));
+    await tester.tap(find.text('止めて日報にする'));
 
     // 4. 処理中
     await wait(tester, 7000);
@@ -43,7 +43,8 @@ void main() {
     await wait(tester, 4500);
 
     // 5. 日報の確認と修正：件数を直し、メモを書いて保存
-    await tester.tap(find.byTooltip('売上を直す'));
+    await tester.scrollUntilVisible(find.bySemanticsLabel('売上（件数）を直す'), 200);
+    await tester.tap(find.bySemanticsLabel('売上（件数）を直す'));
     await wait(tester, 1000);
     await tester.enterText(find.widgetWithText(TextField, '件数'), '3');
     await wait(tester, 1200);
@@ -59,12 +60,13 @@ void main() {
     await tester.tap(find.text('この内容で保存する'));
     await wait(tester, 2500);
 
-    // 6. 保存完了・共有
-    await tester.tap(find.text('全文をコピー'));
+    // 6. 保存完了（「LINE・メールで送る」は共有の画面が開くので押さない）
     await wait(tester, 2500);
 
-    // 7. 日報一覧
-    await tester.tap(find.text('日報一覧へ'));
+    // 7. ホームに戻って、日報一覧
+    await tester.tap(find.text('ホームに戻る'));
+    await wait(tester, 1500);
+    await tester.tap(find.text('日報'));
     await wait(tester, 5000);
 
     // 8. 通知（日報の中身は出さない）

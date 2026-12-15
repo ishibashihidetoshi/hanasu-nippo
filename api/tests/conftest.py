@@ -14,7 +14,13 @@ db_devices: dict = {}  # テストから通知の記録を見るため
 def fake_env(monkeypatch):
     monkeypatch.setenv("AUDIO_BUCKET", "b")
     db: dict[tuple[str, str], dict] = {}
-    monkeypatch.setattr(store, "put", lambda item: db.__setitem__((item["user_id"], item["report_id"]), item))
+    def put(item, expect_status=None):  # 本物と同じく、状態が違えば書かずに Conflict
+        old = db.get((item["user_id"], item["report_id"]))
+        if expect_status is not None and (old or {}).get("status") != expect_status:
+            raise store.Conflict
+        db[(item["user_id"], item["report_id"])] = item
+
+    monkeypatch.setattr(store, "put", put)
     monkeypatch.setattr(store, "get", lambda u, r: db.get((u, r)))
     monkeypatch.setattr(store, "list_for", lambda u: [v for (uu, _), v in db.items() if uu == u])
 
@@ -35,6 +41,7 @@ def fake_env(monkeypatch):
         uses[(u, day)] = uses.get((u, day), 0) + 1
 
     monkeypatch.setattr(store, "count_use", count_use)
+    monkeypatch.setattr(store, "refund_use", lambda u, day: uses.__setitem__((u, day), max(0, uses.get((u, day), 0) - 1)))
     monkeypatch.setattr(store, "uses_on", lambda u, day: uses.get((u, day), 0))
     devices: dict[str, set] = {}
     sent: list[tuple] = []

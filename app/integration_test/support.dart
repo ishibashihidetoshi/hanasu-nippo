@@ -107,6 +107,10 @@ class FakeRecorder implements AudioRecorder {
   @override
   Future<void> cancel() async {}
   @override
+  Future<void> pause() async {}
+  @override
+  Future<void> resume() async {}
+  @override
   Future<void> dispose() async {}
   @override
   dynamic noSuchMethod(Invocation i) => super.noSuchMethod(i);

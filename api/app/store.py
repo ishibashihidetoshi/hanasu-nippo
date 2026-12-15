@@ -11,8 +11,20 @@ def _table():
     return boto3.resource("dynamodb").Table(os.environ["REPORTS_TABLE"])
 
 
-def put(item: dict) -> None:
-    _table().put_item(Item=item)
+class Conflict(Exception):
+    """別の操作（2回押し・別の端末）が先に日報を変えていた"""
+
+
+def put(item: dict, expect_status: str | None = None) -> None:
+    """expect_status を渡すと、保存されている日報がその状態のときだけ書く（同時に2つ走らせないため）。"""
+    if expect_status is None:
+        _table().put_item(Item=item)
+        return
+    table = _table()
+    try:
+        table.put_item(Item=item, ConditionExpression="#s = :s", ExpressionAttributeNames={"#s": "status"}, ExpressionAttributeValues={":s": expect_status})
+    except table.meta.client.exceptions.ConditionalCheckFailedException as e:
+        raise Conflict from e
 
 
 def get(user_id: str, report_id: str) -> dict | None:
@@ -59,3 +71,12 @@ def count_use(user_id: str, day: str, limit: int) -> None:
 def uses_on(user_id: str, day: str) -> int:
     item = boto3.resource("dynamodb").Table(os.environ["USAGE_TABLE"]).get_item(Key={"user_id": user_id, "day": day}).get("Item")
     return int(item["uses"]) if item else 0
+
+
+def refund_use(user_id: str, day: str) -> None:
+    """サーバー側の失敗で何も作れなかったとき、数えた1回を戻す。"""
+    table = boto3.resource("dynamodb").Table(os.environ["USAGE_TABLE"])
+    try:
+        table.update_item(Key={"user_id": user_id, "day": day}, UpdateExpression="ADD uses :m", ConditionExpression="uses > :zero", ExpressionAttributeValues={":m": -1, ":zero": 0})
+    except table.meta.client.exceptions.ConditionalCheckFailedException:
+        pass

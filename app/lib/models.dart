@@ -107,13 +107,21 @@ enum JobStatus {
 }
 
 class SavedReport {
-  const SavedReport({required this.id, required this.createdAt, required this.status, this.report, this.transcript, this.error});
+  const SavedReport({required this.id, required this.createdAt, required this.status, this.report, this.transcript, this.error, this.seconds = 0});
   final String id; // 受付番号（Transcribe のジョブ名）
   final String createdAt;
   final JobStatus status;
   final Report? report; // 処理中・失敗のときは null
   final String? transcript;
   final String? error;
+  final int seconds; // これまでに話した長さ（付け足しを含む）
+
+  /// 1つの日報に話せる長さの合計（サーバーの MAX_TOTAL_SECONDS と同じ）
+  static const maxTotalSeconds = 120;
+  int get secondsLeft => (maxTotalSeconds - seconds).clamp(0, maxTotalSeconds);
+
+  SavedReport withReport(Report r) =>
+      SavedReport(id: id, createdAt: createdAt, status: status, report: r, transcript: transcript, seconds: seconds);
 
   /// 画面に出す短い受付番号（id の末尾から作る4桁。問い合わせのときの目印）
   String get receiptNo => receiptNoOf(id);
@@ -125,6 +133,7 @@ class SavedReport {
         report: j['report'] == null ? null : Report.fromJson(j['report'] as Map<String, dynamic>),
         transcript: j['transcript'] as String?,
         error: j['error'] as String?,
+        seconds: j['seconds'] as int? ?? 0,
       );
 }
 

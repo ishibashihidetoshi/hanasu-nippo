@@ -129,6 +129,7 @@ Resources:
           CLAUDE_API_KEY_PARAM: !Ref ClaudeApiKeyParam
           CLAUDE_MODEL: !Ref ClaudeModel
           DEVICES_TABLE: !Ref DevicesTable
+          USAGE_TABLE: !Ref UsageTable  # 付け足しに失敗したとき、数えた1回を戻す
           FCM_KEY_PARAM: !Ref FcmKeyParam
           CLAUDE_TIMEOUT: "120"
           CLAUDE_MAX_RETRIES: "2"
@@ -136,14 +137,18 @@ Resources:
         - S3ReadPolicy: { BucketName: !Ref AudioBucket }
         - DynamoDBCrudPolicy: { TableName: !Ref ReportsTable }
         - DynamoDBCrudPolicy: { TableName: !Ref DevicesTable }
+        - DynamoDBCrudPolicy: { TableName: !Ref UsageTable }
         - Statement:
+            - Effect: Allow  # 付け足しに失敗したとき、使わなかった音声と文字起こしを消す
+              Action: s3:DeleteObject
+              Resource: !Sub arn:aws:s3:::${AudioBucket}/*
             - Effect: Allow
               Action: ssm:GetParameter
               Resource:
                 - !Sub arn:aws:ssm:${AWS::Region}:${AWS::AccountId}:parameter${ClaudeApiKeyParam}
                 - !Sub arn:aws:ssm:${AWS::Region}:${AWS::AccountId}:parameter${FcmKeyParam}
             - Effect: Allow
-              Action: transcribe:GetTranscriptionJob
+              Action: [transcribe:GetTranscriptionJob, transcribe:DeleteTranscriptionJob]
               Resource: "*"
       Events:
         TranscribeDone:

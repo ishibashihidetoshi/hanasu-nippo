@@ -9,12 +9,15 @@ import uuid
 import boto3
 
 LANGUAGE = "ja-JP"
+# 1つの日報に話せる長さの合計（最初の録音＋付け足し）。文字起こしの最後の発言の時刻で確かめる
+MAX_TOTAL_SECONDS = 120
+SECONDS_MARGIN = 15  # 録音の前後の無音や、時刻のずれの分
 
 
-def start_job(bucket: str, audio_key: str, client=None) -> str:
+def start_job(bucket: str, audio_key: str, client=None, job_name: str | None = None) -> str:
     """文字起こしジョブを開始し、ジョブ名を返す。結果は同じバケットの transcripts/ に保存させる。"""
     client = client or boto3.client("transcribe")
-    job_name = f"hanasu-{uuid.uuid4()}"
+    job_name = job_name or f"hanasu-{uuid.uuid4()}"
     client.start_transcription_job(
         TranscriptionJobName=job_name,
         LanguageCode=LANGUAGE,
@@ -25,17 +28,19 @@ def start_job(bucket: str, audio_key: str, client=None) -> str:
     return job_name
 
 
-def get_text(bucket: str, job_name: str, client=None, s3=None) -> tuple[str, str | None]:
-    """(状態, 文字) を返す。状態は QUEUED / IN_PROGRESS / COMPLETED / FAILED。文字は完了時だけ。"""
+def get_text(bucket: str, job_name: str, client=None, s3=None) -> tuple[str, str | None, int]:
+    """(状態, 文字, 話した秒数) を返す。状態は QUEUED / IN_PROGRESS / COMPLETED / FAILED。文字は完了時だけ。
+    秒数は最後の発言が終わった時刻（アプリが送る長さを信じきらないため）。"""
     client = client or boto3.client("transcribe")
     job = client.get_transcription_job(TranscriptionJobName=job_name)["TranscriptionJob"]
     status = job["TranscriptionJobStatus"]
     if status != "COMPLETED":
-        return status, None
+        return status, None, 0
     s3 = s3 or boto3.client("s3")
     obj = s3.get_object(Bucket=bucket, Key=f"transcripts/{job_name}.json")
     result = json.loads(obj["Body"].read())
-    return status, result["results"]["transcripts"][0]["transcript"]
+    ends = [float(i["end_time"]) for i in result["results"].get("items", []) if "end_time" in i]
+    return status, result["results"]["transcripts"][0]["transcript"], round(max(ends, default=0))
 
 
 def delete_user_files(bucket: str, user_id: str, job_names: list[str], client=None, s3=None, audio_keys: list[str] | None = None) -> None:

@@ -19,6 +19,8 @@ app = FastAPI(title="話すだけ日報 API", docs_url=None if _on_lambda else "
 
 REPORT_ID = r"^hanasu-[0-9a-f-]{36}$"
 UPLOAD_SECONDS = 300
+# 120秒の音声（AAC 128kbps で約2MB）に余裕を持たせた上限。大きなファイルを置かせない
+MAX_UPLOAD_BYTES = 4_000_000
 
 
 def _today():
@@ -68,25 +70,31 @@ def structure(req: StructureRequest, uid: str = Depends(current_uid)) -> Report:
 
 class Upload(BaseModel):
     upload_url: str
+    fields: dict[str, str]  # フォームで一緒に送る値（署名とサイズの上限が入っている）
     audio_key: str
 
 
 @app.post("/uploads", response_model=Upload)
 def create_upload(uid: str = Depends(current_uid)) -> Upload:
-    """アプリが S3 に直接 PUT するための署名付きURL。置ける場所は本人のフォルダの1ファイルだけ。"""
+    """アプリが S3 に直接 POST するための署名付きフォーム。置ける場所は本人のフォルダの1ファイルだけ、大きさは MAX_UPLOAD_BYTES まで。"""
     key = f"audio/{uid}/{uuid.uuid4()}.m4a"
     # 地域つきの宛先＋SigV4 で署名する。無いと s3.amazonaws.com 宛てになり、新しいバケットでは 307 で弾かれる
     s3 = boto3.client("s3", config=Config(signature_version="s3v4", s3={"addressing_style": "virtual"}))
-    url = s3.generate_presigned_url(
-        "put_object",
-        Params={"Bucket": _bucket(), "Key": key, "ContentType": "audio/mp4"},
+    post = s3.generate_presigned_post(
+        _bucket(), key,
+        Fields={"Content-Type": "audio/mp4"},
+        Conditions=[{"Content-Type": "audio/mp4"}, ["content-length-range", 1, MAX_UPLOAD_BYTES]],
         ExpiresIn=UPLOAD_SECONDS,
     )
-    return Upload(upload_url=url, audio_key=key)
+    return Upload(upload_url=post["url"], fields=post["fields"], audio_key=key)
 
 
 class TranscriptionRequest(BaseModel):
     audio_key: str = Field(pattern=r"^audio/[\w\-]+/[0-9a-f-]{36}\.m4a$")
+
+
+class AppendRequest(TranscriptionRequest):
+    seconds: int = Field(ge=1, le=transcribe.MAX_TOTAL_SECONDS)  # アプリが測った付け足しの長さ
 
 
 class TranscriptionStatus(BaseModel):
@@ -95,6 +103,7 @@ class TranscriptionStatus(BaseModel):
     transcript: str | None = None
     report: Report | None = None
     error: str | None = None
+    seconds: int = 0  # これまでに話した長さ（付け足せる残りをアプリが出すため）
 
 
 @app.post("/transcriptions", response_model=TranscriptionStatus, status_code=202)
@@ -119,8 +128,45 @@ def get_transcription(report_id: str = Path(pattern=REPORT_ID), uid: str = Depen
     """進み具合を返すだけ。文字起こし完了後の日報づくりは events.py が AWS 側で行う。"""
     item = _owned(uid, report_id)
     return TranscriptionStatus(
-        report_id=report_id, status=item["status"], transcript=item.get("transcript"), report=item.get("report"), error=item.get("error")
+        report_id=report_id, status=item["status"], transcript=item.get("transcript"), report=item.get("report"), error=item.get("error"),
+        seconds=int(item.get("seconds", 0)),
     )
+
+
+@app.post("/reports/{report_id}/append", response_model=TranscriptionStatus, status_code=202)
+def append(req: AppendRequest, report_id: str = Path(pattern=REPORT_ID), uid: str = Depends(current_uid)) -> TranscriptionStatus:
+    """同じ日報に話を付け足す。文字起こしが終わると events.py が前の話とつなげて整理し直す。1回分として数える。"""
+    if not req.audio_key.startswith(f"audio/{uid}/"):
+        raise HTTPException(status_code=403, detail="自分の音声だけを文字起こしできます")
+    item = _owned(uid, report_id)
+    if item["status"] != "COMPLETED":
+        raise HTTPException(status_code=409, detail="この日報は処理中です。終わってから付け足してください")
+    if int(item.get("seconds", 0)) + req.seconds > transcribe.MAX_TOTAL_SECONDS:
+        raise HTTPException(status_code=400, detail=f"1つの日報に話せるのは、合わせて{transcribe.MAX_TOTAL_SECONDS}秒までです")
+    _count_use(uid)
+    day = _today().isoformat()
+    job = f"{report_id}-add{len(item.get('appended', [])) + 1}"
+    pending = {k: v for k, v in item.items() if k != "error"} | {"status": "IN_PROGRESS", "appending": {"job": job, "audio_key": req.audio_key, "day": day}}
+    try:
+        store.put(pending, expect_status="COMPLETED")  # 2回押し・2台から同時でも、走るのは1つだけ
+    except store.Conflict as e:
+        store.refund_use(uid, day)
+        raise HTTPException(status_code=409, detail="この日報は処理中です。終わってから付け足してください") from e
+    try:
+        transcribe.start_job(_bucket(), req.audio_key, job_name=job)
+    except Exception as e:
+        store.put(item)
+        store.refund_use(uid, day)
+        raise HTTPException(status_code=502, detail="付け足せませんでした。前の日報はそのままです") from e
+    return TranscriptionStatus(report_id=report_id, status="IN_PROGRESS")
+
+
+def _files_of(item: dict) -> tuple[list[str], list[str]]:
+    """日報に関わる (ジョブ名, 音声) をすべて。付け足した分と、付け足し中の分も含む。"""
+    extra = item.get("appended", []) + ([item["appending"]] if "appending" in item else [])
+    jobs = [item["report_id"]] + [a["job"] for a in extra]
+    audio = ([item["audio_key"]] if "audio_key" in item else []) + [a["audio_key"] for a in extra]
+    return jobs, audio
 
 
 class SavedReport(BaseModel):
@@ -130,12 +176,13 @@ class SavedReport(BaseModel):
     report: Report | None = None  # 処理中・失敗のときは None
     transcript: str | None = None
     error: str | None = None
+    seconds: int = 0
 
 
 def _saved(i: dict) -> SavedReport:
     return SavedReport(
         report_id=i["report_id"], created_at=i["created_at"], status=i["status"],
-        report=i.get("report"), transcript=i.get("transcript"), error=i.get("error"),
+        report=i.get("report"), transcript=i.get("transcript"), error=i.get("error"), seconds=int(i.get("seconds", 0)),
     )
 
 
@@ -150,27 +197,31 @@ def list_reports(uid: str = Depends(current_uid)) -> list[SavedReport]:
 def update_report(body: ReportEdit, report_id: str = Path(pattern=REPORT_ID), uid: str = Depends(current_uid)) -> SavedReport:
     """手で直した日報を保存する。日付は最初に作ったときのまま。"""
     item = _owned(uid, report_id)
-    if "report" not in item:
-        raise HTTPException(status_code=409, detail="まだ日報ができていません")
+    if item["status"] != "COMPLETED":
+        raise HTTPException(status_code=409, detail="この日報は処理中です。終わってから直してください")
     report = Report(date=item["report"]["date"], **body.model_dump())
     item = {**item, "report": report.model_dump(mode="json")}
-    store.put(item)
+    try:
+        store.put(item, expect_status="COMPLETED")  # 付け足しが先に始まっていたら上書きしない
+    except store.Conflict as e:
+        raise HTTPException(status_code=409, detail="この日報は処理中です。終わってから直してください") from e
     return _saved(item)
 
 
 @app.delete("/reports/{report_id}", status_code=204)
 def delete_report(report_id: str = Path(pattern=REPORT_ID), uid: str = Depends(current_uid)) -> None:
     """1件の日報と、その音声・文字起こしを消す（「話し直す」とき）。"""
-    item = _owned(uid, report_id)
+    jobs, audio = _files_of(_owned(uid, report_id))
     store.delete(uid, report_id)
-    transcribe.delete_user_files(_bucket(), uid, [report_id], audio_keys=[item["audio_key"]] if "audio_key" in item else [])
+    transcribe.delete_user_files(_bucket(), uid, jobs, audio_keys=audio)
 
 
 @app.delete("/me", status_code=204)
 def delete_my_data(uid: str = Depends(current_uid)) -> None:
     """本人の日報・音声・文字起こしをすべて消す（ログインアカウント自体はアプリ側で消す）。"""
-    ids = store.delete_all(uid)
-    transcribe.delete_user_files(_bucket(), uid, ids)
+    jobs = [j for i in store.list_for(uid) for j in _files_of(i)[0]]
+    store.delete_all(uid)
+    transcribe.delete_user_files(_bucket(), uid, jobs)
     push.forget(uid)
 
 

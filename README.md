@@ -3,13 +3,13 @@
 [![CI](https://github.com/ishibashihidetoshi/hanasu-nippo/actions/workflows/ci.yml/badge.svg)](https://github.com/ishibashihidetoshi/hanasu-nippo/actions/workflows/ci.yml)
 
 **仕事終わりに60秒話すだけで、日報ができる iPhone / Android アプリです。**
-「今日やったこと・売上と件数・次の予定・気づき」を話すと、AI が項目ごとに整理します。違うところはあとから直せて、PDF やテキストで共有できます。
+「今日やったこと・売上と件数・次の予定・気づき」を話すと、AI が項目ごとに整理します。違うところはあとから直せて、言い忘れは「続けて話す」で付け足せます。LINE・メールで送ったり、PDF でまとめて書き出したりできます。
 
 ## スクリーンショット
 
-| はじめる | 録音中 | 日報の確認と修正 | 一覧 |
+| ホーム | 録音中 | 日報の確認と修正 | 一覧 |
 | --- | --- | --- | --- |
-| ![はじめる](docs/images/welcome.png) | ![録音中](docs/images/recording.png) | ![日報の確認と修正](docs/images/report.png) | ![一覧](docs/images/list.png) |
+| ![ホーム](docs/images/home.png) | ![録音中](docs/images/recording.png) | ![日報の確認と修正](docs/images/report.png) | ![一覧](docs/images/list.png) |
 
 **デモ動画（約60秒）**：[docs/demo.mp4](docs/demo.mp4)　はじめる → 始め方ガイド → 録音 → 処理中 → 日報の確認と修正 → 保存・共有 → 一覧 → 通知
 
@@ -40,7 +40,7 @@ flowchart LR
 
   App -- "ID トークン" --> APIGW --> Api
   App -. ログイン .-> Auth
-  App -- "署名付き URL で音声を直接アップロード" --> S3
+  App -- "署名付きフォームで音声を直接アップロード（4MBまで）" --> S3
   Api --> S3
   Api --> Tr --> S3
   Tr --> EB --> Proc
