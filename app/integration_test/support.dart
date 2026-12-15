@@ -131,7 +131,8 @@ Future<void> launchApp(WidgetTester tester, {bool signedIn = false, int aiCount 
     startAnonymouslyProvider.overrideWithValue(() async => auth.add(FakeUser())),
     recorderProvider.overrideWithValue(FakeRecorder.new),
   ], child: const App()));
-  await tester.pumpAndSettle();
+  // ホームのマイクの波紋は止まらないので、落ち着くのを待たずに時間で待つ
+  signedIn ? await wait(tester, 1500) : await tester.pumpAndSettle();
 }
 
 /// 見ている人が追えるように、実際の時間で待つ
