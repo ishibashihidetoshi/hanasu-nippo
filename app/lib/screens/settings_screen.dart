@@ -7,7 +7,7 @@ import '../export.dart';
 import '../push.dart';
 import '../providers.dart';
 import '../theme.dart';
-import 'terms_screen.dart';
+import '../links.dart';
 
 /// 8. 設定
 class SettingsScreen extends ConsumerStatefulWidget {
@@ -80,6 +80,12 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     );
     if (ok != true) return;
     await _run(() async {
+      // Apple と連携していれば、先に Apple との連携を解除する。キャンセル・失敗したら、ここで止めて何も消さない
+      try {
+        await AuthService.revokeAppleIfLinked();
+      } on AppleRevokeException catch (e) {
+        return _say(e.message);
+      }
       await ref.read(apiProvider).deleteMyData();
       await AuthService.deleteAccount(); // ログアウト扱いになり、「はじめる」画面に戻る
       if (mounted) Navigator.of(context).popUntil((r) => r.isFirst);
@@ -219,7 +225,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           Row(mainAxisAlignment: MainAxisAlignment.center, children: [
             for (final (k, label) in [(TermsKind.terms, '利用規約'), (TermsKind.privacy, 'プライバシーポリシー')])
               TextButton(
-                onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => TermsScreen(kind: k))),
+                onPressed: () => openTerms(k),
                 child: Text(label, style: const TextStyle(fontSize: 13, decoration: TextDecoration.underline, decorationColor: AppColors.ai)),
               ),
           ]),

@@ -35,6 +35,22 @@ abstract final class AuthService {
     return c.additionalUserInfo?.isNewUser ?? false;
   }
 
+  /// Apple と連携していれば、Apple で本人確認し直して、Apple との連携を解除する（App Store の審査で必須）。
+  /// キャンセル・失敗したら [AppleRevokeException] を投げる。呼び出し側はそのとき何も消さない。
+  /// ponytail: iPhone だけ。Android で Apple 連携は出していないので、Android からの解除は扱わない
+  static Future<void> revokeAppleIfLinked() async {
+    final user = _auth.currentUser!;
+    if (!appleAvailable || !linkedProviders(user).contains('apple.com')) return;
+    try {
+      final c = await user.reauthenticateWithProvider(provider('apple.com'));
+      final code = c.additionalUserInfo?.authorizationCode;
+      if (code == null) throw AppleRevokeException(canceled: false);
+      await _auth.revokeTokenWithAuthorizationCode(code);
+    } on FirebaseAuthException catch (e) {
+      throw AppleRevokeException(canceled: e.code.contains('cancel'));
+    }
+  }
+
   /// ログインのアカウント自体を消す。しばらくログインしていないと、もう一度本人確認を求められる。
   static Future<void> deleteAccount() async {
     final user = _auth.currentUser!;
@@ -49,3 +65,12 @@ abstract final class AuthService {
 }
 
 class AlreadyUsedException implements Exception {}
+
+class AppleRevokeException implements Exception {
+  AppleRevokeException({required this.canceled});
+  final bool canceled;
+
+  String get message => canceled
+      ? 'Apple の確認がキャンセルされたため、何も削除していません。'
+      : 'Apple との連携を解除できなかったため、何も削除していません。時間をおいて、もう一度お試しください。';
+}

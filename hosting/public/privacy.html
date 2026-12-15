@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>プライバシーポリシー｜話すだけ日報</title>
+<style>
+body{margin:0;font-family:-apple-system,BlinkMacSystemFont,"Hiragino Sans","Noto Sans JP",sans-serif;color:#1f2933;background:#fff;line-height:1.8;font-size:16px}
+main{max-width:720px;margin:0 auto;padding:24px 20px 64px}
+h1{color:#17507F;font-size:24px;line-height:1.4;border-bottom:3px solid #17507F;padding-bottom:8px}
+h2{color:#17507F;font-size:19px;margin-top:36px}
+h3{color:#17507F;font-size:17px;margin-top:28px}
+a{color:#17507F;word-break:break-all}
+.t{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:14px;line-height:1.6}
+th,td{border:1px solid #d5dde5;padding:8px;text-align:left;vertical-align:top}
+th{background:#eef3f8;color:#17507F}
+li{margin:4px 0}
+</style>
+</head>
+<body>
+<main>
+<h1>プライバシーポリシー</h1>
+<p>kai（以下「運営者」）は、スマートフォンアプリ「話すだけ日報」（以下「本アプリ」）における利用者の情報の取り扱いについて、以下のとおり定めます。</p>
+<h2>1. 取得する情報</h2>
+<p>本アプリは、次の情報を取得します。</p>
+<div class="t"><table><thead><tr><th>情報</th><th>内容</th><th>取得のタイミング</th></tr></thead><tbody><tr><td>利用者ID</td><td>Firebase Authentication が発行する識別子（匿名で利用を始めたときに自動で作られます）</td><td>「はじめる」を押したとき</td></tr><tr><td>連携したアカウントの情報</td><td>Apple または Google と連携した場合に、そのサービスから受け取るメールアドレス等</td><td>設定で連携したとき</td></tr><tr><td>音声データ</td><td>本アプリで録音した音声</td><td>録音を止めたとき</td></tr><tr><td>文字起こしの結果</td><td>音声を文字にした文章</td><td>日報を作るとき</td></tr><tr><td>日報の内容</td><td>タイトル、今日やったこと、売上・件数、次の予定、気づき・課題、メモ、文字起こしの文章、聞き間違いを補正した記録</td><td>日報を作成・修正したとき</td></tr><tr><td>利用回数の記録</td><td>その日に日報を作った回数（1日の上限を守るため）</td><td>日報を作るとき</td></tr><tr><td>通知用の端末ID</td><td>プッシュ通知を届けるために、Firebase Cloud Messaging が発行する識別子</td><td>通知を許可したとき</td></tr></tbody></table></div>
+<p>本アプリは、広告のための情報、位置情報、連絡先、端末内の写真などは取得しません。</p>
+<h2>2. 利用目的</h2>
+<p>取得した情報は、次の目的にのみ利用します。</p>
+<ol><li>話した内容を文字にし、日報に整理して表示するため</li><li>日報ができあがったことを、プッシュ通知でお知らせするため</li><li>利用者が保存した日報を一覧・書き出し・共有できるようにするため</li><li>機種変更などの際に日報を引き継げるようにするため</li><li>1日の利用回数の上限を守り、不正な大量利用を防ぐため</li><li>不具合の調査と、本アプリの安全な運営のため</li></ol>
+<h2>3. 外部サービスへの提供・委託</h2>
+<p>日報を作る処理と通知のために、次の外部サービスを利用します。各サービスには、処理に必要な範囲の情報だけを送ります。</p>
+<div class="t"><table><thead><tr><th>サービス</th><th>提供元</th><th>送る情報</th><th>処理の場所</th></tr></thead><tbody><tr><td>Amazon Web Services（S3・Transcribe・Lambda・DynamoDB）</td><td>Amazon Web Services, Inc.</td><td>音声データ、文字起こしの結果、日報の内容、利用者ID、利用回数の記録、通知用の端末ID</td><td>日本（東京リージョン）</td></tr><tr><td>Claude API</td><td>Anthropic, PBC</td><td>文字起こしの結果</td><td>米国</td></tr><tr><td>Firebase Authentication</td><td>Google LLC</td><td>利用者ID、連携したアカウントの情報</td><td>米国</td></tr><tr><td>Firebase Cloud Messaging（Appleのプッシュ通知サービスを経由します）</td><td>Google LLC（iPhoneの場合は Apple Inc. も経由）</td><td>通知用の端末ID、通知の文面（決まった文のみ。例：「日報ができました」）</td><td>Google のデータセンターがある国（米国を含む）。Apple のプッシュ通知サービスは Apple Inc.（米国）が運営</td></tr></tbody></table></div>
+<p>Claude API は、文字起こしの結果を日報の形に整理するために使います。米国の事業者へ情報を送ることになるため、次の「外国にある第三者への提供」もご確認ください。</p>
+<h3>外国にある第三者への提供について</h3>
+<p>上の表のうち、Anthropic, PBC（Claude API）、Google LLC（Firebase）、Apple Inc.（プッシュ通知）は米国の事業者で、情報は米国などで扱われます。運営者は、「はじめる」を押す前にこのポリシーへの同意をいただいたうえで、これらの事業者に情報を提供します。</p>
+<ul><li>提供先の国：米国（Firebase Cloud Messaging は、Google のデータセンターがある他の国で扱われることもあります）</li><li>米国の個人情報保護の制度：日本の個人情報保護法のような、民間の事業者全体に適用される連邦法はありません。分野ごとの連邦法と州法（カリフォルニア州の消費者プライバシー法など）があり、連邦取引委員会（FTC）が不公正な取り扱いを取り締まります。詳しくは、個人情報保護委員会の「外国における個人情報の保護に関する制度等の調査」をご覧ください（<a href="https://www.ppc.go.jp/personalinfo/legal/kaiseihogohou/#gaikoku">https://www.ppc.go.jp/personalinfo/legal/kaiseihogohou/#gaikoku</a>）。</li><li>提供先の主な措置：<ul><li>Anthropic：API で受け取った内容は、原則として30日以内に削除すると公表しています。利用者の同意なく AI の学習には使わないとしています。</li><li>Google：Firebase の利用者のデータを、運営者の委託先（処理者）として扱うと公表しています。また、EU・米国間のデータプライバシー枠組み（DPF）の認証を受けています。</li><li>Apple：通知を届けるためだけに、端末の宛先と通知の文面を扱います。通知の文面は決まった文だけで、日報の内容は含めません。</li></ul></li></ul>
+<p>通知には日報の内容を含めません。通知の文面は「日報ができました」「タップして確認しましょう」などの決まった文だけです（ロック画面に表示されても、日報のタイトルや売上・予定などは見えません）。</p>
+<p>上記以外の第三者に、利用者の情報を販売・提供することはありません。ただし、法令に基づく場合を除きます。</p>
+<h2>4. 保存期間</h2>
+<div class="t"><table><thead><tr><th>情報</th><th>保存期間</th></tr></thead><tbody><tr><td>音声データ</td><td>日報の作成後、<strong>7日で自動的に削除</strong>されます</td></tr><tr><td>文字起こしの作業用ファイル</td><td><strong>7日で自動的に削除</strong>されます</td></tr><tr><td>日報の内容（文字起こしの文章を含む）</td><td>利用者が日報を削除するまで保存します</td></tr><tr><td>利用回数の記録</td><td><strong>3日で自動的に削除</strong>されます</td></tr><tr><td>利用者ID・連携したアカウントの情報・通知用の端末ID</td><td>利用者が「すべての日報とデータを削除」を行うまで保存します</td></tr></tbody></table></div>
+<h2>5. 利用者による削除と通知の停止</h2>
+<p>利用者は、本アプリの「設定 → すべての日報とデータを削除」から、いつでも自分の日報と関連するデータを削除できます。削除したデータは元に戻せません。</p>
+<p>プッシュ通知は、端末の設定からいつでも止められます。</p>
+<p>匿名のまま利用している場合、本アプリを削除したり機種を変更したりすると、それまでの日報を本アプリから見られなくなります。引き継ぎが必要な場合は、事前に設定から Apple または Google と連携してください。</p>
+<h2>6. 安全管理</h2>
+<p>運営者は、通信の暗号化、保存データの暗号化、本人以外が日報を見られない仕組み（ログインした本人の日報だけを返す認証）などにより、情報の漏えい・紛失を防ぐよう努めます。</p>
+<h2>7. 未成年の方の利用</h2>
+<p>本アプリは、事業者・社会人の日報作成を目的としています。18歳未満の方は、保護者の同意を得たうえで利用してください。</p>
+<h2>8. このポリシーの変更</h2>
+<p>運営者は、必要に応じてこのポリシーを変更することがあります。重要な変更がある場合は、本アプリ内または下記の公開ページでお知らせします。</p>
+<h2>9. お問い合わせ</h2>
+<p>運営者：kai<br>メール：badgee.ai@gmail.com</p>
+<p>制定日：2026年12月15日</p>
+</main>
+</body>
+</html>

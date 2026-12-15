@@ -5,7 +5,7 @@ import 'package:flutter_svg/flutter_svg.dart';
 
 import '../providers.dart';
 import '../theme.dart';
-import 'terms_screen.dart';
+import '../links.dart';
 
 /// 1. はじめる：ログイン画面は出さず、規約に同意して「はじめる」で匿名ログインする。
 /// 引き継ぎ（連携・以前の日報）は、このあとの始め方ガイド2枚目と設定から。
@@ -152,7 +152,7 @@ class _WelcomeScreenState extends ConsumerState<WelcomeScreen> {
   static const _white = TextStyle(color: Colors.white, fontSize: 14, height: 1.6);
 
   Widget _link(String label, TermsKind kind) => GestureDetector(
-    onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => TermsScreen(kind: kind))),
+    onTap: () => openTerms(kind),
     child: Text(
       label,
       style: const TextStyle(
