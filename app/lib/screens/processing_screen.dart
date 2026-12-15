@@ -151,7 +151,7 @@ class _ProcessingScreenState extends ConsumerState<ProcessingScreen> {
           Text(widget.appendTo != null ? '日報に付け足しています' : '日報にしています', style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w700)),
           const SizedBox(height: 8),
           Text(
-            ref.watch(settingsProvider).notifyDone == true ? '画面を閉じても大丈夫です。\nできあがったら通知でお知らせします。' : '画面を閉じても大丈夫です。\nできあがった日報は「日報」タブに届きます。',
+            ref.watch(settingsProvider).notifyDone == true ? '画面を閉じても大丈夫です。\nできあがったら通知でお知らせします。' : '画面を閉じても大丈夫です。\nできあがった日報は「日報一覧」タブに届きます。',
             style: TextStyle(color: AppColors.sub, fontSize: 14, height: 1.7),
           ),
           const SizedBox(height: 24),

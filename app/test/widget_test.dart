@@ -264,7 +264,7 @@ void main() {
 
     expect(find.text(receiptNoOf(jobId)), findsOneWidget); // 4桁の受付番号
     expect(receiptNoOf(jobId), hasLength(4));
-    expect(find.text('画面を閉じても大丈夫です。\nできあがった日報は「日報」タブに届きます。'), findsOneWidget);
+    expect(find.text('画面を閉じても大丈夫です。\nできあがった日報は「日報一覧」タブに届きます。'), findsOneWidget);
     expect(find.text('できあがるまでお待ちください'), findsOneWidget);
 
     await tester.pump(pollInterval);

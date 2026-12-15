@@ -147,7 +147,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     final notifyOn = s.notifyDone == true;
 
     return Scaffold(
-      appBar: AppBar(title: const Text('設定', style: TextStyle(fontSize: 24, fontWeight: FontWeight.w700))),
+      appBar: AppBar(automaticallyImplyLeading: false, title: const Text('設定', style: TextStyle(fontSize: 24, fontWeight: FontWeight.w700))),
       body: AbsorbPointer(
         absorbing: _busy,
         child: ListView(padding: const EdgeInsets.fromLTRB(20, 8, 20, 32), children: [

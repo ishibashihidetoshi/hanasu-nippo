@@ -32,8 +32,17 @@ void main() {
     await tester.tap(find.text('ホームに戻る'));
     await wait(tester, 1500);
     await binding.takeScreenshot('home');
-    await tester.tap(find.text('日報'));
+    await tester.tap(find.text('日報一覧'));
     await wait(tester, 800);
     await binding.takeScreenshot('list');
+
+    // 設定も下のタブで開き、タブでほかの画面へ戻れる
+    await tester.tap(find.text('設定'));
+    await wait(tester, 800);
+    expect(find.text('録音の長さ'), findsOneWidget);
+    await binding.takeScreenshot('settings');
+    await tester.tap(find.text('話す'));
+    await wait(tester, 800);
+    expect(find.text('押して話す'), findsOneWidget);
   });
 }

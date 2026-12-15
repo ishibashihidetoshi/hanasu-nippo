@@ -11,8 +11,9 @@ import '../theme.dart';
 import 'home_screen.dart';
 import 'recording_screen.dart';
 import 'report_list_screen.dart';
+import 'settings_screen.dart';
 
-/// 下のタブ「話す / 日報」
+/// 下のタブ「話す / 日報一覧 / 設定」
 class Shell extends ConsumerStatefulWidget {
   const Shell({super.key});
 
@@ -26,7 +27,7 @@ class _ShellState extends ConsumerState<Shell> {
   @override
   void initState() {
     super.initState();
-    // 通知を押して開いたら「日報」タブへ
+    // 通知を押して開いたら「日報一覧」タブへ
     void openList(RemoteMessage? m) {
       if (m != null) ref.read(tabProvider.notifier).state = 1;
       ref.invalidate(reportsProvider);
@@ -60,7 +61,7 @@ class _ShellState extends ConsumerState<Shell> {
   Widget build(BuildContext context) {
     final index = ref.watch(tabProvider);
     return Scaffold(
-      body: IndexedStack(index: index, children: const [HomeScreen(), ReportListScreen()]),
+      body: IndexedStack(index: index, children: const [HomeScreen(), ReportListScreen(), SettingsScreen()]),
       bottomNavigationBar: Container(
         decoration: const BoxDecoration(
           color: Colors.white,
@@ -69,7 +70,7 @@ class _ShellState extends ConsumerState<Shell> {
         ),
         child: SafeArea(
           child: Row(children: [
-            for (final (i, icon, label) in [(0, Icons.mic_none_rounded, '話す'), (1, Icons.article_outlined, '日報')])
+            for (final (i, icon, label) in [(0, Icons.mic_none_rounded, '話す'), (1, Icons.article_outlined, '日報一覧'), (2, Icons.settings_outlined, '設定')])
               Expanded(
                 child: Semantics(
                   selected: index == i,
@@ -78,12 +79,12 @@ class _ShellState extends ConsumerState<Shell> {
                     child: Padding(
                       padding: const EdgeInsets.symmetric(vertical: 10),
                       child: Column(mainAxisSize: MainAxisSize.min, children: [
-                        Icon(icon, color: index == i ? AppColors.ai : AppColors.memo),
+                        Icon(icon, size: 26, color: index == i ? AppColors.ai : AppColors.memo),
                         const SizedBox(height: 4),
                         // 選ばれているタブは色に加えて太字でも示す
                         Text(label,
                             style: TextStyle(
-                                fontSize: 12,
+                                fontSize: 14,
                                 color: index == i ? AppColors.ai : AppColors.memo,
                                 fontWeight: index == i ? FontWeight.w700 : FontWeight.w400)),
                       ]),

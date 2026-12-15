@@ -66,7 +66,7 @@ void main() {
     // 7. ホームに戻って、日報一覧
     await tester.tap(find.text('ホームに戻る'));
     await wait(tester, 1500);
-    await tester.tap(find.text('日報'));
+    await tester.tap(find.text('日報一覧'));
     await wait(tester, 5000);
 
     // 8. 通知（日報の中身は出さない）

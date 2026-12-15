@@ -5,7 +5,6 @@ import '../models.dart';
 import '../providers.dart';
 import '../theme.dart';
 import 'recording_screen.dart';
-import 'settings_screen.dart';
 
 String isoDate(DateTime d) => '${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
 
@@ -54,12 +53,6 @@ class HomeScreen extends ConsumerWidget {
                 const SizedBox(height: 4),
                 const Text('お疲れさまでした', style: TextStyle(fontSize: 26, fontWeight: FontWeight.w700)),
               ]),
-            ),
-            TextButton.icon(
-              style: TextButton.styleFrom(backgroundColor: Colors.white, foregroundColor: AppColors.text, minimumSize: const Size(48, 48)),
-              icon: const Icon(Icons.settings_outlined),
-              label: const Text('設定', style: TextStyle(fontSize: 16)),
-              onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const SettingsScreen())),
             ),
           ]),
           const SizedBox(height: 20),
