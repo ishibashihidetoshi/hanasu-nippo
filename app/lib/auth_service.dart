@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:google_sign_in/google_sign_in.dart';
 
 /// 匿名で始めて、あとから Apple / Google と連携する。
 /// 連携（link）しても Firebase のユーザーID は変わらないので、匿名のときの日報はそのまま引き継がれる。
@@ -14,13 +15,32 @@ abstract final class AuthService {
 
   static AuthProvider provider(String id) => id == 'apple.com' ? (AppleAuthProvider()..addScope('email')) : GoogleAuthProvider();
 
+  /// Android の Google は、ブラウザ経由（linkWithProvider）だと Google に 400 で断られるので、
+  /// 端末の Google ログイン（Credential Manager）で ID トークンを受け取り、それで連携する。
+  /// Web クライアント ID は google-services.json の default_web_client_id を google_sign_in が自動で使う。
+  static bool _nativeGoogle(String id) => id == 'google.com' && Platform.isAndroid;
+
+  static Future<AuthCredential> _googleCredential() async {
+    try {
+      await (_googleInit ??= GoogleSignIn.instance.initialize());
+      final a = await GoogleSignIn.instance.authenticate();
+      return GoogleAuthProvider.credential(idToken: a.authentication.idToken);
+    } on GoogleSignInException catch (e) {
+      // キャンセルは、iOS のブラウザ経由のときと同じ扱いにする（画面側で黙って戻る）
+      throw FirebaseAuthException(code: e.code == GoogleSignInExceptionCode.canceled ? 'canceled' : 'google-sign-in-failed', message: e.description);
+    }
+  }
+
+  static Future<void>? _googleInit;
+
   static Set<String> linkedProviders(User user) => {for (final p in user.providerData) p.providerId};
 
   /// 今の（匿名の）アカウントに連携する。
   /// 既に別のアカウントで使われていたら [AlreadyUsedException] を投げる。
   static Future<void> link(String providerId) async {
     try {
-      await _auth.currentUser!.linkWithProvider(provider(providerId));
+      final user = _auth.currentUser!;
+      _nativeGoogle(providerId) ? await user.linkWithCredential(await _googleCredential()) : await user.linkWithProvider(provider(providerId));
     } on FirebaseAuthException catch (e) {
       if (e.code == 'credential-already-in-use' || e.code == 'email-already-in-use') throw AlreadyUsedException();
       rethrow;
@@ -31,7 +51,9 @@ abstract final class AuthService {
   /// link ではなく sign in：「はじめる」で作った匿名アカウントは日報が0件なので、そのまま置いていく。
   /// そのアカウントが初めて使われた（以前の日報がなかった）ときは true を返す。
   static Future<bool> signIn(String providerId) async {
-    final c = await _auth.signInWithProvider(provider(providerId));
+    final c = _nativeGoogle(providerId)
+        ? await _auth.signInWithCredential(await _googleCredential())
+        : await _auth.signInWithProvider(provider(providerId));
     return c.additionalUserInfo?.isNewUser ?? false;
   }
 
@@ -58,7 +80,8 @@ abstract final class AuthService {
       await user.delete();
     } on FirebaseAuthException catch (e) {
       if (e.code != 'requires-recent-login') rethrow;
-      await user.reauthenticateWithProvider(provider(linkedProviders(user).first));
+      final id = linkedProviders(user).first;
+      _nativeGoogle(id) ? await user.reauthenticateWithCredential(await _googleCredential()) : await user.reauthenticateWithProvider(provider(id));
       await user.delete();
     }
   }
