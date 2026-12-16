@@ -11,7 +11,7 @@
 | --- | --- | --- | --- |
 | ![ホーム](docs/images/home.png) | ![録音中](docs/images/recording.png) | ![日報の確認と修正](docs/images/report.png) | ![一覧](docs/images/list.png) |
 
-**デモ動画（約60秒）**：[docs/demo.mp4](docs/demo.mp4)　はじめる → 始め方ガイド → 録音 → 処理中 → 日報の確認と修正 → 保存・共有 → 一覧 → 通知
+**デモ動画（約77秒）**：[docs/demo.mp4](docs/demo.mp4)　はじめる → 始め方ガイド → 録音 → 処理中 → 確認と修正（件数を直す・話した内容を見る） → 続けて話す（付け足し） → 保存完了 → LINE・メールで送る → ホーム → 日報一覧 → 通知
 
 画像と動画は、iOS シミュレータで撮影用のテスト（`app/integration_test/`）を動かして自動で作っています。AWS・Claude・Firebase は偽物に差し替え、データはすべて架空です。
 

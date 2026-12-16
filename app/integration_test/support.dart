@@ -32,6 +32,21 @@ Report aiReport({int count = 3}) => Report(
       corrections: const [Correction('手術', '施術')],
     );
 
+/// 「続けて話す」で付け足したあとの日報（架空）：言い忘れた予定と気づきが増える
+Report appendedReport() {
+  final r = aiReport();
+  return Report(
+    date: r.date,
+    title: r.title,
+    done: [...r.done, '傘立てを入口に出した'],
+    amountYen: r.amountYen,
+    count: r.count,
+    nextPlans: [...r.nextPlans, NextPlan(when: '${_day(-2)} 14:00', content: '雨の日のキャンセルの連絡文を作る')],
+    insights: [...r.insights, '傘立てがあると、雨の日も入りやすい'],
+    corrections: r.corrections,
+  );
+}
+
 Report _r(int ago, String title, int? yen, int? count, String done) => Report(
       date: _day(ago),
       title: title,
@@ -58,14 +73,28 @@ class FakeApi extends ApiClient {
 
   final _saved = <SavedReport>[];
   var _polls = 0;
+  var _appended = false;
 
   SavedReport _today([Report? r]) => SavedReport(
-      id: _jobId, createdAt: _at(0, '18:30'), status: JobStatus.completed, report: r ?? aiReport(count: aiCount), transcript: '今日は手術を3名。売上は2万1千円でした。…');
+      id: _jobId,
+      createdAt: _at(0, '18:30'),
+      status: JobStatus.completed,
+      report: r ?? (_appended ? appendedReport() : aiReport(count: aiCount)),
+      seconds: _appended ? 42 : 30,
+      transcript: _appended
+          ? '今日は手術を3名。売上は2万1千円でした。…\nあと、傘立てを入口に出しました。明後日の2時に、雨の日の連絡文を作ります。'
+          : '今日は手術を3名。売上は2万1千円でした。…');
 
   @override
   Future<String> uploadAudio(file) async => 'audio/demo/voice.m4a';
   @override
   Future<String> startTranscription(String audioKey) async => _jobId;
+  @override
+  Future<void> appendAudio(String reportId, String audioKey, int seconds) async {
+    _appended = true;
+    _polls = 0;
+  }
+
   @override
   Future<SavedReport> getTranscription(String reportId) async => _polls++ == 0
       ? SavedReport(id: _jobId, createdAt: _at(0, '18:30'), status: JobStatus.organizing)

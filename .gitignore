@@ -39,3 +39,6 @@ api/compare_results.json
 
 # Firebase CLI のキャッシュ
 .firebase/
+
+# 動画を書き出すときの macOS の一時ファイル
+docs/*.sb-*
