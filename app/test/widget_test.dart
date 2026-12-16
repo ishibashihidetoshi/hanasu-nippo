@@ -302,7 +302,7 @@ void main() {
     expect(start().onPressed, isNotNull);
   });
 
-  testWidgets('始め方ガイド：2枚目まで進み、スキップで二度と出さない印をつける', (tester) async {
+  testWidgets('始め方ガイド：2枚目まで進み、スキップで二度と出さない印をつけ、録音画面は開かない', (tester) async {
     await phone(tester);
     await tester.pumpWidget(ProviderScope(
       overrides: [prefsProvider.overrideWithValue(prefs), authProvider.overrideWith((ref) => Stream.value(null))],
@@ -314,8 +314,12 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('機種変更しても日報を残すには'), findsOneWidget);
     expect(find.text('連携済みのアカウントでログイン'), findsOneWidget);
+    final container = ProviderScope.containerOf(tester.element(find.byType(GuideScreen)));
+    container.read(openRecorderProvider.notifier).state = true; // スキップで false に戻ること
     await tester.tap(find.text('スキップ'));
     await tester.pumpAndSettle();
     expect(prefs.getBool('guide_done'), isTrue);
+    expect(container.read(openRecorderProvider), isFalse);
+    expect(container.read(tabProvider), 0);
   });
 }

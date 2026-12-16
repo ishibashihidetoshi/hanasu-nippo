@@ -17,6 +17,9 @@ void main() {
     await tester.tap(find.text('はじめる'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('スキップ'));
+    await wait(tester, 1500); // スキップはホームへ
+    expect(find.text('押して話す'), findsOneWidget);
+    await tester.tap(find.bySemanticsLabel('押して話す。録音をはじめる'));
     await wait(tester, 4500); // 録音画面：4秒たったところ
     await binding.takeScreenshot('recording');
 
