@@ -5,6 +5,11 @@
 **仕事終わりに60秒話すだけで、日報ができる iPhone / Android アプリです。**
 「今日やったこと・売上と件数・次の予定・気づき」を話すと、AI が項目ごとに整理します。違うところはあとから直せて、言い忘れは「続けて話す」で付け足せます。LINE・メールで送ったり、PDF でまとめて書き出したりできます。
 
+> App Store 審査準備中です。
+
+- [利用規約](https://hanasu-nippo.web.app/terms.html)
+- [プライバシーポリシー](https://hanasu-nippo.web.app/privacy.html)
+
 ## スクリーンショット
 
 | ホーム | 録音中 | 日報の確認と修正 | 一覧 |
@@ -138,3 +143,9 @@ docs/    README で使う画像
 ```
 
 テストやデモの例は、すべて架空の内容です。
+
+## ライセンス
+
+[MIT](LICENSE) © 2026 Hidetoshi Ishibashi
+
+アプリに入れているフォント（Zen Kaku Gothic New、Shippori Mincho B1）は SIL Open Font License 1.1 です（[app/assets/fonts/](app/assets/fonts/)）。
