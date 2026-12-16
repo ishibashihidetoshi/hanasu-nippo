@@ -16,9 +16,6 @@ void main() {
     await wait(tester, 500);
     await tester.tap(find.text('はじめる'));
     await tester.pumpAndSettle();
-    await wait(tester, 800);
-    await binding.takeScreenshot('5_guide');
-
     await tester.tap(find.text('スキップ'));
     await wait(tester, 1500);
     await binding.takeScreenshot('1_home');
@@ -36,6 +33,7 @@ void main() {
 
     await tester.tap(find.text('この内容で保存する'));
     await wait(tester, 1200);
+    await binding.takeScreenshot('5_saved');
     await tester.tap(find.text('ホームに戻る'));
     await wait(tester, 1500);
     await tester.tap(find.text('日報一覧'));

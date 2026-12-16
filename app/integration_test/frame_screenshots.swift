@@ -17,7 +17,7 @@ let headlines: [(String, String, String)] = [
   ("2_recording", "60秒ほど話せば、OK", "話す順番の目安も出ます"),
   ("3_report", "AIが、日報の形に整理", "違うところは、すぐ直せます"),
   ("4_list", "売上も予定も、ひと目で", "月ごとの合計も自動で"),
-  ("5_guide", "ログインなしで、すぐ使える", "日報は PDF・CSV で書き出せます"),
+  ("5_saved", "保存したら、そのまま送れる", "PDF・CSV でまとめて書き出しも"),
 ]
 let (W, H) = (1320.0, 2868.0)
 let navy = NSColor(red: 0x17 / 255, green: 0x50 / 255, blue: 0x7F / 255, alpha: 1)
