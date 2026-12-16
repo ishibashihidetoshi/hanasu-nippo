@@ -19,12 +19,12 @@ import 'theme.dart';
 const _debugToken = String.fromEnvironment('APP_CHECK_DEBUG_TOKEN');
 
 /// 正規のアプリから呼んでいることを、API に App Check のトークンで示す。
-/// iOS の実機は App Attest（使えない端末は DeviceCheck）。デバッグ版（シミュレータ）はデバッグ用。
+/// iOS の実機は App Attest（Firebase に登録したのは App Attest だけ）。デバッグ版（シミュレータ）はデバッグ用。
 /// Android は Google Play に出すまで Play Integrity が使えないので、今はデバッグ用（STATUS.md に記録）。
 Future<void> activateAppCheck() async {
   final token = _debugToken.isEmpty ? null : _debugToken;
   await FirebaseAppCheck.instance.activate(
-    providerApple: kDebugMode ? AppleDebugProvider(debugToken: token) : const AppleAppAttestWithDeviceCheckFallbackProvider(),
+    providerApple: kDebugMode ? AppleDebugProvider(debugToken: token) : const AppleAppAttestProvider(),
     providerAndroid: AndroidDebugProvider(debugToken: token),
   );
 }

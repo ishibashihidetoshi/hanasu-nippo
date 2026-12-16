@@ -11,6 +11,7 @@ import os
 import firebase_admin
 from fastapi import Header, HTTPException, Request
 from firebase_admin import app_check
+from google.auth.credentials import AnonymousCredentials
 
 from app import metrics
 
@@ -18,8 +19,10 @@ from app import metrics
 def _firebase():
     try:
         return firebase_admin.get_app()
-    except ValueError:  # 確かめるのに鍵は要らない。プロジェクトIDだけで初期化する
-        return firebase_admin.initialize_app(options={"projectId": os.environ.get("FIREBASE_PROJECT_ID", "")})
+    except ValueError:  # 確かめるのは公開鍵だけで済むので、鍵なし（匿名）とプロジェクトIDで初期化する
+        return firebase_admin.initialize_app(
+            AnonymousCredentials(), options={"projectId": os.environ.get("FIREBASE_PROJECT_ID", "")}
+        )
 
 
 def verify(token: str) -> dict:
@@ -35,8 +38,9 @@ def check_app(request: Request, x_firebase_appcheck: str = Header(default="")) -
         try:
             verify(x_firebase_appcheck)
             result = "ok"
-        except Exception:  # 署名・期限・プロジェクトのどれかが違う
+        except Exception as e:  # 署名・期限・プロジェクトのどれかが違う
             result = "invalid"
+            print(f"App Check verify failed: {type(e).__name__}: {str(e)[:200]}")
     metrics.put("AppCheck", 1, Result=result, Mode=mode)  # CloudWatch で ok / missing / invalid の数を見る
     if result != "ok":
         print(f"App Check {result}: {request.method} {request.url.path}")

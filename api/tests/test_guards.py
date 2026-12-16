@@ -68,3 +68,18 @@ def test_global_count_is_published_for_the_alarm(monkeypatch, capsys):
     client.post("/transcriptions", json={"audio_key": KEY_A})
     logged = [json.loads(line) for line in capsys.readouterr().out.splitlines() if line.startswith("{")]
     assert {"GlobalUses": 1} .items() <= next(m for m in logged if "GlobalUses" in m).items()
+
+
+def test_verify_needs_no_google_credentials(monkeypatch):
+    # Lambda には Google の認証情報がない。鍵なしで初期化でき、トークンの中身で失敗すること
+    from google.auth.exceptions import DefaultCredentialsError
+
+    from app import appcheck
+
+    monkeypatch.delenv("GOOGLE_APPLICATION_CREDENTIALS", raising=False)
+    try:
+        appcheck.verify("a.b.c")
+    except DefaultCredentialsError:
+        raise AssertionError("認証情報を探しに行っている")
+    except ValueError:
+        pass
