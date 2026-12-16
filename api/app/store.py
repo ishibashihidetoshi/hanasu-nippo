@@ -53,17 +53,23 @@ class LimitReached(Exception):
     pass
 
 
-def count_use(user_id: str, day: str, limit: int) -> None:
-    """その日の利用回数を1つ増やす。上限に達していたら増やさずに LimitReached。
+# 全ユーザー合計を数える行のキー（Firebase の uid には「_」が入らないので重ならない）
+ALL_USERS = "__all__"
+
+
+def count_use(user_id: str, day: str, limit: int) -> int:
+    """その日の利用回数を1つ増やし、増やしたあとの回数を返す。上限に達していたら増やさずに LimitReached。
     条件つき更新なので、同時に何回呼ばれても上限を超えない。"""
     table = boto3.resource("dynamodb").Table(os.environ["USAGE_TABLE"])
     try:
-        table.update_item(
+        res = table.update_item(
             Key={"user_id": user_id, "day": day},
             UpdateExpression="ADD uses :one SET expires_at = if_not_exists(expires_at, :exp)",
             ConditionExpression="attribute_not_exists(uses) OR uses < :limit",
             ExpressionAttributeValues={":one": 1, ":limit": limit, ":exp": int(time.time()) + 3 * 86400},  # 3日後に自動で消える（TTL）
+            ReturnValues="UPDATED_NEW",
         )
+        return int(res["Attributes"]["uses"])
     except table.meta.client.exceptions.ConditionalCheckFailedException as e:
         raise LimitReached from e
 
@@ -80,3 +86,9 @@ def refund_use(user_id: str, day: str) -> None:
         table.update_item(Key={"user_id": user_id, "day": day}, UpdateExpression="ADD uses :m", ConditionExpression="uses > :zero", ExpressionAttributeValues={":m": -1, ":zero": 0})
     except table.meta.client.exceptions.ConditionalCheckFailedException:
         pass
+
+
+def refund(user_id: str, day: str) -> None:
+    """本人の回数と、全ユーザー合計の回数を1つずつ戻す。"""
+    refund_use(user_id, day)
+    refund_use(ALL_USERS, day)

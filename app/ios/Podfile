@@ -4,6 +4,10 @@ platform :ios, '15.0'
 # CocoaPods analytics sends network stats synchronously affecting flutter build latency.
 ENV['COCOAPODS_DISABLE_STATS'] = 'true'
 
+# firebase_core は Firebase iOS SDK 12.19.3 を指定するが、FirebaseAppCheck は 12.19.0 までしか公開されていない。
+# Firebase の部品をそろえるため 12.19.0 に固定する（firebase_core を上げて 12.19.3 以降の FirebaseAppCheck が出たら消す）
+$FirebaseSDKVersion = '12.19.0'
+
 project 'Runner', {
   'Debug' => :debug,
   'Profile' => :release,

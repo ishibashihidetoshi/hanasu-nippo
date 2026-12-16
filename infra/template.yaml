@@ -23,6 +23,23 @@ Parameters:
     Type: Number
     Default: 10
     Description: 1人が1日に日報を作れる回数（費用を守るため）
+  GlobalDailyLimit:
+    Type: Number
+    Default: 50
+    MinValue: 1
+    Description: 全ユーザー合計で1日に受け付ける録音の数（新規と付け足し）。超えたらその日は締め切る
+  AppCheckMode:
+    Type: String
+    Default: log
+    AllowedValues: ["off", "log", "enforce"]
+    Description: Firebase App Check。log は確かめて記録するだけ、enforce は正規のアプリ以外を断る
+  AlertEmail:
+    Type: String
+    Default: ""
+    Description: 全体の上限の8割に届いたときに知らせるメールアドレス（リポジトリには書かず、デプロイのときに渡す）
+
+Conditions:
+  HasAlertEmail: !Not [!Equals [!Ref AlertEmail, ""]]
 
 Resources:
   AudioBucket:
@@ -94,6 +111,8 @@ Resources:
           USAGE_TABLE: !Ref UsageTable
           DEVICES_TABLE: !Ref DevicesTable
           DAILY_LIMIT: !Ref DailyLimit
+          GLOBAL_DAILY_LIMIT: !Ref GlobalDailyLimit
+          APP_CHECK_MODE: !Ref AppCheckMode
       Policies:
         - S3CrudPolicy: { BucketName: !Ref AudioBucket }  # Transcribe は呼び出し元の権限で読み書きする
         - DynamoDBCrudPolicy: { TableName: !Ref ReportsTable }
@@ -169,6 +188,37 @@ Resources:
       DefaultRouteSettings:
         ThrottlingBurstLimit: 20  # 想定外の大量アクセスで請求が膨らまないように
         ThrottlingRateLimit: 10
+
+  AlertTopic:
+    Type: AWS::SNS::Topic
+
+  AlertEmailSubscription:
+    Type: AWS::SNS::Subscription
+    Condition: HasAlertEmail
+    Properties:
+      TopicArn: !Ref AlertTopic
+      Protocol: email
+      Endpoint: !Ref AlertEmail  # 届いた確認メールのリンクを押すと有効になる
+
+  GlobalUsesAlarm:  # API がログに書く GlobalUses（その日の全体の回数）が上限の8割に届いたら知らせる
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmDescription: 全ユーザー合計の録音が、1日の上限の8割に届きました
+      Metrics:
+        - Id: uses
+          ReturnData: false
+          MetricStat:
+            Metric: { Namespace: HanasuNippo, MetricName: GlobalUses }
+            Period: 300
+            Stat: Maximum
+        - Id: ratio
+          Expression: !Sub uses / ${GlobalDailyLimit}
+          Label: 上限に対する割合
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      Threshold: 0.8
+      EvaluationPeriods: 1
+      TreatMissingData: notBreaching
+      AlarmActions: [!Ref AlertTopic]
 
 Outputs:
   ApiUrl:

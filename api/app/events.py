@@ -72,7 +72,7 @@ def _append(uid: str, report_id: str, job_name: str, client) -> None:
 
     def fail(error: str) -> None:
         store.put({**before, "status": "COMPLETED", "error": error})
-        store.refund_use(uid, added["day"])
+        store.refund(uid, added["day"])
         transcribe.delete_user_files(bucket, uid, [job_name], audio_keys=[added["audio_key"]])
         push.notify(uid, "日報に付け足せませんでした", "前の日報はそのままです", report_id)
 

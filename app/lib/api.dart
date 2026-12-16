@@ -12,7 +12,8 @@ const apiUrl = String.fromEnvironment(
 
 class ApiException implements Exception {
   ApiException(this.status, this.message);
-  bool get isDailyLimit => status == 429;
+  /// 本人の1日の上限。全体の締め切り（「本日の受付は終了しました…」）はサーバーの言葉をそのまま出す
+  bool get isDailyLimit => status == 429 && message == '今日の上限に達しました';
   final int status;
   final String message;
   @override
@@ -21,16 +22,31 @@ class ApiException implements Exception {
 
 /// API との通信をここに集める。テストではこのクラスごと偽物に差し替える。
 class ApiClient {
-  ApiClient(this._idToken, {http.Client? client}) : _http = client ?? http.Client();
+  ApiClient(this._idToken, {Future<String?> Function()? appCheckToken, http.Client? client})
+      : _appCheckToken = appCheckToken,
+        _http = client ?? http.Client();
 
   /// Firebase の IDトークンを返す関数。期限が近ければ Firebase が自動で更新する。
   final Future<String> Function() _idToken;
+
+  /// App Check のトークンを返す関数。取れないときは付けずに送る（サーバーが「ログだけ」なら通る）
+  final Future<String?> Function()? _appCheckToken;
   final http.Client _http;
+
+  Future<String?> _appCheck() async {
+    try {
+      return await _appCheckToken?.call();
+    } catch (_) {
+      return null;
+    }
+  }
 
   Future<dynamic> _send(String method, String path, [Object? body]) async {
     final req = http.Request(method, Uri.parse('$apiUrl$path'))
       ..headers['Authorization'] = 'Bearer ${await _idToken()}'
       ..headers['Content-Type'] = 'application/json';
+    final appCheck = await _appCheck();
+    if (appCheck != null) req.headers['X-Firebase-AppCheck'] = appCheck;
     if (body != null) req.body = jsonEncode(body);
     final res = await http.Response.fromStream(await _http.send(req));
     final data = res.body.isEmpty ? null : jsonDecode(utf8.decode(res.bodyBytes));

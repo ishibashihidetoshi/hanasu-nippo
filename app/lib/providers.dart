@@ -1,3 +1,4 @@
+import 'package:firebase_app_check/firebase_app_check.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:record/record.dart';
@@ -12,7 +13,10 @@ import 'push.dart';
 final authProvider = StreamProvider<User?>((ref) => FirebaseAuth.instance.userChanges());
 
 final apiProvider = Provider<ApiClient>(
-  (ref) => ApiClient(() async => (await FirebaseAuth.instance.currentUser!.getIdToken())!),
+  (ref) => ApiClient(
+    () async => (await FirebaseAuth.instance.currentUser!.getIdToken())!,
+    appCheckToken: () => FirebaseAppCheck.instance.getToken(),
+  ),
 );
 
 /// いまのユーザーID。別のアカウントに切り替えると変わり、それに紐づく情報が読み直される

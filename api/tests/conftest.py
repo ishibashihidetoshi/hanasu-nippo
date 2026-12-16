@@ -13,6 +13,7 @@ db_devices: dict = {}  # テストから通知の記録を見るため
 @pytest.fixture(autouse=True)
 def fake_env(monkeypatch):
     monkeypatch.setenv("AUDIO_BUCKET", "b")
+    monkeypatch.setenv("APP_CHECK_MODE", "log")
     db: dict[tuple[str, str], dict] = {}
     def put(item, expect_status=None):  # 本物と同じく、状態が違えば書かずに Conflict
         old = db.get((item["user_id"], item["report_id"]))
@@ -39,6 +40,7 @@ def fake_env(monkeypatch):
         if uses.get((u, day), 0) >= limit:
             raise store.LimitReached
         uses[(u, day)] = uses.get((u, day), 0) + 1
+        return uses[(u, day)]
 
     monkeypatch.setattr(store, "count_use", count_use)
     monkeypatch.setattr(store, "refund_use", lambda u, day: uses.__setitem__((u, day), max(0, uses.get((u, day), 0) - 1)))

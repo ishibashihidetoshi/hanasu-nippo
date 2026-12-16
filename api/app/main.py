@@ -9,13 +9,14 @@ from fastapi import Depends, FastAPI, HTTPException, Path
 from mangum import Mangum
 from pydantic import BaseModel, Field
 
-from app import llm, push, store, transcribe
+from app import llm, metrics, push, store, transcribe
+from app.appcheck import check_app
 from app.auth import current_uid
 from app.schemas import Report, ReportEdit, StructureRequest
 
 _on_lambda = "AWS_LAMBDA_FUNCTION_NAME" in os.environ
 # 本番（Lambda）では API の説明ページを公開しない
-app = FastAPI(title="話すだけ日報 API", docs_url=None if _on_lambda else "/docs", redoc_url=None, openapi_url=None if _on_lambda else "/openapi.json")  # gitleaks:allow（"openapi_url" をキーと誤検知するため。秘密情報ではない）
+app = FastAPI(dependencies=[Depends(check_app)], title="話すだけ日報 API", docs_url=None if _on_lambda else "/docs", redoc_url=None, openapi_url=None if _on_lambda else "/openapi.json")  # gitleaks:allow（"openapi_url" をキーと誤検知するため。秘密情報ではない）
 
 REPORT_ID = r"^hanasu-[0-9a-f-]{36}$"
 UPLOAD_SECONDS = 300
@@ -32,14 +33,24 @@ def _bucket() -> str:
 
 
 DAILY_LIMIT = int(os.environ.get("DAILY_LIMIT", "10"))
+GLOBAL_DAILY_LIMIT = int(os.environ.get("GLOBAL_DAILY_LIMIT", "50"))
 LIMIT_MESSAGE = "今日の上限に達しました"
+GLOBAL_LIMIT_MESSAGE = "本日の受付は終了しました。明日またお試しください"
 
 
 def _count_use(uid: str) -> None:
-    """Claude や Transcribe を呼ぶ前に1回数える。費用を守るため、上限はサーバー側で数える。"""
+    """Claude や Transcribe を呼ぶ前に1回数える。費用を守るため、上限はサーバー側で数える。
+    先に全ユーザー合計を数え、締め切りなら本人の回数は減らさずに断る。"""
+    day = _today().isoformat()
     try:
-        store.count_use(uid, _today().isoformat(), DAILY_LIMIT)
+        total = store.count_use(store.ALL_USERS, day, GLOBAL_DAILY_LIMIT)
     except store.LimitReached as e:
+        raise HTTPException(status_code=429, detail=GLOBAL_LIMIT_MESSAGE) from e
+    metrics.put("GlobalUses", total)  # 8割に届いたら CloudWatch のアラームでメール
+    try:
+        store.count_use(uid, day, DAILY_LIMIT)
+    except store.LimitReached as e:
+        store.refund_use(store.ALL_USERS, day)
         raise HTTPException(status_code=429, detail=LIMIT_MESSAGE) from e
 
 
@@ -150,13 +161,13 @@ def append(req: AppendRequest, report_id: str = Path(pattern=REPORT_ID), uid: st
     try:
         store.put(pending, expect_status="COMPLETED")  # 2回押し・2台から同時でも、走るのは1つだけ
     except store.Conflict as e:
-        store.refund_use(uid, day)
+        store.refund(uid, day)
         raise HTTPException(status_code=409, detail="この日報は処理中です。終わってから付け足してください") from e
     try:
         transcribe.start_job(_bucket(), req.audio_key, job_name=job)
     except Exception as e:
         store.put(item)
-        store.refund_use(uid, day)
+        store.refund(uid, day)
         raise HTTPException(status_code=502, detail="付け足せませんでした。前の日報はそのままです") from e
     return TranscriptionStatus(report_id=report_id, status="IN_PROGRESS")
 
