@@ -133,7 +133,8 @@ def global_uses(days: list[date]) -> dict[str, int]:
 
 # ---------- 書き出し ----------
 
-def summary_markdown(days: list[str], sales: dict | None, reports: Counter | None, uses: dict | None, limit: int, notes: list[str]) -> str:
+def summary_markdown(days: list[str], sales: dict | None, reports: Counter | None, uses: dict | None, limit: int, notes: list[str], pending: frozenset = frozenset()) -> str:
+    """pending：Sales のレポートがまだ出ていない日（「未」と書き、0 と区別する）"""
     lines = [f"# 週のまとめ {days[0]} 〜 {days[-1]}", "", f"作成：{datetime.now(JST):%Y-%m-%d %H:%M}（日本時間）", ""]
     lines += ["| 日付 | 新規 DL | 再 DL | 日報の作成数 | 全体の利用回数 | 上限に届いた |", "|---|---:|---:|---:|---:|:---:|"]
     by_day = defaultdict(Counter)
@@ -144,8 +145,8 @@ def summary_markdown(days: list[str], sales: dict | None, reports: Counter | Non
         u = (uses or {}).get(d)
         lines.append("| {} | {} | {} | {} | {} | {} |".format(
             d,
-            by_day[d]["new"] if sales is not None else na,
-            by_day[d]["redownload"] if sales is not None else na,
+            na if sales is None else "未" if d in pending else by_day[d]["new"],
+            na if sales is None else "未" if d in pending else by_day[d]["redownload"],
             reports[d] if reports is not None else na,
             u if u is not None else (0 if uses is not None else na),
             na if uses is None else ("●" if (u or 0) >= limit else ""),
@@ -181,21 +182,30 @@ def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--end", type=date.fromisoformat, default=datetime.now(JST).date() - timedelta(days=1))
     ap.add_argument("--days", type=int, default=7)
+    ap.add_argument("--start", type=date.fromisoformat, help="この日から --end まで（--days より優先）")
     ap.add_argument("--limit", type=int, default=50, help="全体の1日の上限（審査中は150だった時期がある）")
     a = ap.parse_args()
-    days = [a.end - timedelta(days=i) for i in reversed(range(a.days))]
+    n = (a.end - a.start).days + 1 if a.start else a.days
+    days = [a.end - timedelta(days=i) for i in reversed(range(n))]
     keys = [d.isoformat() for d in days]
     notes: list[str] = []
 
     sales = None
+    pending: frozenset = frozenset()
     try:
         cfg = json.loads(CONFIG.read_text())
         token = _token(cfg)
         sales = {}
+        found = []
         for d in days:
             tsv = fetch_sales_day(token, cfg["vendor_number"], d)
             if tsv:
+                found.append(d.isoformat())
                 sales.update(parse_sales(tsv))
+        # 同じベンダーのどのアプリにも動きがない日もレポートは出ない（＝0）。最後に出た日より後は「まだ出ていない」
+        pending = frozenset(k for k in keys if not found or k > found[-1])
+        if pending:
+            notes.append(f"Sales のレポートがまだ出ていない日：{min(pending)} 以降（翌日以降に出る）")
     except (OSError, KeyError, AscError) as e:
         sales = None
         why = e if isinstance(e, AscError) else f"設定（{CONFIG}）の key_id・vendor_number か、キーのファイルがない（{type(e).__name__}）"
@@ -217,11 +227,11 @@ def main() -> int:
         write_csv(OUT_DIR / f"{stem}_usage.csv", ["date_jst", "reports_created", "global_uses", "global_limit_reached"],
                   [(d, reports[d], (uses or {}).get(d, 0), int((uses or {}).get(d, 0) >= a.limit)) for d in keys])
     md = OUT_DIR / f"{stem}_summary.md"
-    md.write_text(summary_markdown(keys, sales, reports, uses, a.limit, notes), encoding="utf-8")
+    md.write_text(summary_markdown(keys, sales, reports, uses, a.limit, notes, pending), encoding="utf-8")
     print(f"書き出しました：{md}")
     for n in notes:
         print(n)
-    return 0 if not notes else 1
+    return 0 if sales is not None and reports is not None and uses is not None else 1
 
 
 if __name__ == "__main__":

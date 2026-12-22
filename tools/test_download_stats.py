@@ -38,3 +38,11 @@ def test_summary_marks_limit_and_missing_sources():
     # 取れなかったものは「—」にして、0 と区別する
     md = ds.summary_markdown(days, None, None, None, 50, ["AWS から取れなかった"])
     assert "| 2026-12-20 | — | — | — | — | — |" in md
+
+
+def test_other_apps_only_counts_zero_and_pending_is_not_zero():
+    other = HEADER + "\nAPPLE\tx\t1F\t3\t12/20/2026\tJP\t6813394036"  # 同じベンダーの別アプリだけの日
+    assert ds.parse_sales(other) == {}
+    md = ds.summary_markdown(["2026-12-20", "2026-12-21"], {}, Counter(), {}, 50, [], frozenset({"2026-12-21"}))
+    assert "| 2026-12-20 | 0 | 0 |" in md
+    assert "| 2026-12-21 | 未 | 未 |" in md
