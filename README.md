@@ -5,7 +5,7 @@
 **仕事終わりに60秒話すだけで、日報ができる iPhone / Android アプリです。**
 「今日やったこと・売上と件数・次の予定・気づき」を話すと、AI が項目ごとに整理します。違うところはあとから直せて、言い忘れは「続けて話す」で付け足せます。LINE・メールで送ったり、PDF でまとめて書き出したりできます。
 
-> App Store 審査準備中です。
+> App Store で公開中です（2026-12-18〜）：[App Store で見る](https://apps.apple.com/jp/app/id6848006512)
 
 - [利用規約](https://hanasu-nippo.web.app/terms.html)
 - [プライバシーポリシー](https://hanasu-nippo.web.app/privacy.html)
@@ -128,7 +128,7 @@ sam deploy --stack-name hanasu-nippo --resolve-s3 --capabilities CAPABILITY_IAM 
 
 ## 今後の予定
 
-- App Store / Google Play での公開
+- Google Play での公開
 - 利用規約・プライバシーポリシーの公開ページ
 - 週・月のまとめ（売上の推移など）
 - 話し方のくせに合わせた、聞き間違いの補正
