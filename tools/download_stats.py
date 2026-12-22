@@ -159,6 +159,8 @@ def summary_markdown(days: list[str], sales: dict | None, reports: Counter | Non
                 countries[cc] += c["new"] + c["redownload"]
         if countries:
             lines += ["", "国別（新規＋再ダウンロード）：" + "、".join(f"{cc} {n}" for cc, n in countries.most_common())]
+    if sales is None:
+        lines += [""]
     if reports is not None:
         lines += [f"日報の作成数の合計：{sum(reports[d] for d in days)}"]
     if uses is not None:
@@ -196,7 +198,8 @@ def main() -> int:
                 sales.update(parse_sales(tsv))
     except (OSError, KeyError, AscError) as e:
         sales = None
-        notes.append(f"ダウンロード数は取れなかった：{type(e).__name__} {e if isinstance(e, AscError) else ''}".strip())
+        why = e if isinstance(e, AscError) else f"設定（{CONFIG}）の key_id・vendor_number か、キーのファイルがない（{type(e).__name__}）"
+        notes.append(f"ダウンロード数は取れなかった：{why}")
 
     reports = uses = None
     try:
