@@ -30,6 +30,7 @@ jobs:
           cache-dependency-path: api/requirements*.txt
       - run: pip install -r requirements-dev.txt
       - run: pytest -q
+      - run: pytest -q ../tools  # 集計ツール（Apple・AWS は呼ばない）
 
   app:
     name: App (analyze・test)
