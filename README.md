@@ -129,7 +129,6 @@ sam deploy --stack-name hanasu-nippo --resolve-s3 --capabilities CAPABILITY_IAM 
 ## 今後の予定
 
 - Google Play での公開
-- 利用規約・プライバシーポリシーの公開ページ
 - 週・月のまとめ（売上の推移など）
 - 話し方のくせに合わせた、聞き間違いの補正
 
